@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.21 · 01/12/2026";
+const APP_VERSION = "3.22 · 01/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1283,22 +1283,30 @@ function vCamara(){
   ${!c&&nLot?`<button class="btn" id="cVacia" style="width:100%;margin-top:12px">VACIAR CÁMARA Y MOVER A:</button>`:""}
   ${h.length?`<h2>Ciclos anteriores</h2><div class="card"><div class="kv">${h.slice(0,6).map(y=>`<div><span>Llena ${fmtD(y.fechaLlena)}</span><b>vaciada ${fmtD(y.fechaVacia)}</b></div>`).join("")}</div></div>`:""}`;
 }
+const vacItems = sala => { const r=[]; Object.values(mapaUbic()[sala]||{}).sort((a,b)=>a.l.loteInterno.localeCompare(b.l.loteInterno)).forEach(y=>y.ts.slice().sort(kCmp).forEach(t=>r.push({id:y.l.id+"#"+t,l:y.l,t,n:y.l.tallas[t].n}))); return r; };
 function vVaciar(){
-  const x=SALA[view.sala], mU=mapaUbic()[x.c], ls=Object.values(mU||{}).sort((a,b)=>a.l.loteInterno.localeCompare(b.l.loteInterno)), d=draft, c=camActiva(x.c);
-  const dests=SALAS.filter(y=>y.g==="Bodegas");
+  const x=SALA[view.sala], it=vacItems(x.c), d=draft, c=camActiva(x.c), dests=SALAS.filter(y=>y.g==="Bodegas");
+  const sel=it.filter(y=>d.sel.includes(y.id)), nSel=sel.reduce((a,y)=>a+y.n,0), nTot=it.reduce((a,y)=>a+y.n,0), todo=it.length&&sel.length===it.length;
+  const lotes=[...new Set(it.map(y=>y.l.id))];
   return `<button class="back" id="cancel">← Volver a la cámara</button>
-  <h1 style="margin-bottom:4px">Vaciar cámara y mover a:</h1><p class="muted" style="margin-top:0">${esc(x.n)}</p>
+  <h1 style="margin-bottom:4px">Vaciar cámara y mover a:</h1><p class="muted" style="margin-top:0">${esc(x.n)} · quedan ${fmtN(nTot,0)} piezas</p>
   <form id="f" autocomplete="off" novalidate><div class="card">
     <div class="f"><label class="l" for="vfecha">Fecha del movimiento</label><input class="in" type="date" id="vfecha" value="${esc(d.fecha)}" max="${today()}"></div>
-    ${ls.length?`<label class="l">¿A qué bodega van? <span class="req">*</span></label>
+    ${it.length?`<label class="l">¿Qué se mueve? <span class="req">*</span></label>
+    <button type="button" class="btn ${todo?"pri":""}" id="vTodo" style="width:100%;margin-bottom:6px">${todo?"✓ Todo lo de la cámara":"Todo lo de la cámara"}</button>
+    ${lotes.map(id=>{ const ys=it.filter(y=>y.l.id===id), all=ys.every(y=>d.sel.includes(y.id));
+      return `<div class="row" style="margin:14px 0 6px"><b class="grow" style="font-size:19px">Lote ${esc(ys[0].l.loteInterno)}</b><button type="button" class="btn ${all?"pri":""}" data-vlote="${id}" style="min-height:48px;font-size:17px;padding:6px 14px">${all?"✓ Todo el lote":"Todo el lote"}</button></div>
+      <div class="tallas">${ys.map(y=>`<button type="button" data-vk="${esc(y.id)}" class="${d.sel.includes(y.id)?"on":""}"><b>${kTalla(y.t)}</b>${kTipo(y.t)?`<span>${esc(kTipo(y.t))}</span>`:""}<span>${fmtN(y.n,0)} piezas</span></button>`).join("")}</div>`; }).join("")}
+    <div class="ferr" id="e_vs"></div>
+    <label class="l" style="margin-top:18px">¿A qué bodega van? <span class="req">*</span></label>
     <div class="dest">${dests.map(y=>`<button type="button" data-d="${y.c}" class="${d.destino===y.c?"on":""}">${esc(y.s)}</button>`).join("")}</div>
     <div class="ferr" id="e_vd"></div>
-    <label class="l" style="margin-top:18px">Se mueven todas las piezas de la cámara (${fmtN(piezasMapa(mU),0)}):</label>
-    <div class="kv">${ls.map(y=>`<div><span>Lote ${esc(y.l.loteInterno)}</span><b>${esc(listaK(y.ts.slice().sort(kCmp)))} · ${fmtN(y.ts.reduce((a,t)=>a+y.l.tallas[t].n,0),0)} pzs</b></div>`).join("")}</div>`
-    :`<p style="margin:0;font-size:19px">Según la app no queda ningún lote en esta cámara. Solo se cerrará el ciclo de cámara llena.</p>`}
-    ${c?`<p class="muted" style="font-size:16px;margin-bottom:0">Además se cierra el ciclo de cámara llena (llena desde el ${fmtD(c.fechaLlena)}).</p>`:""}
+    <p style="font-size:19px;font-weight:700;margin-bottom:0">${nSel?`Seleccionado: ${fmtN(nSel,0)} piezas${nSel<nTot?` · quedarán ${fmtN(nTot-nSel,0)} en la cámara`:""}`:"Nada seleccionado"}</p>
+    <p class="muted" style="font-size:16px;margin-bottom:0">Si no cabe todo en una bodega, mueve una parte y después elige otra bodega para el resto.</p>`
+    :`<p style="margin:0;font-size:19px">Según la app no queda ningún lote en esta cámara.${c?" Se cerrará el ciclo de cámara llena.":""}</p>`}
+    ${c&&it.length?`<p class="muted" style="font-size:16px;margin-bottom:0">Cuando la cámara quede vacía se cerrará el ciclo de cámara llena (llena desde el ${fmtD(c.fechaLlena)}).</p>`:""}
   </div></form>
-  <div class="bar"><div class="in2"><button class="btn pri big" id="vOk">${ls.length?"Vaciar y mover":"Cerrar ciclo"}</button></div></div>`;
+  <div class="bar"><div class="in2"><button class="btn pri big" id="vOk">${it.length?(todo?"Vaciar y mover":"Mover lo seleccionado"):(c?"Cerrar ciclo":"Volver")}</button></div></div>`;
 }
 function mapaUbic(){ const mapa={};
   lotesVivos().forEach(l=>{ const u=ubicaciones(l); tallasDe(l).forEach(t=>{ const c=u[t]?u[t].dest:"_"; ((mapa[c]=mapa[c]||{})[l.id]=mapa[c][l.id]||{l,ts:[]}).ts.push(t); }); });
@@ -1488,7 +1496,7 @@ function bindView(){
     app.querySelectorAll("[data-avcam]").forEach(b=>b.onclick=()=>go({name:"camara",sala:b.dataset.avcam})); }
   if(view.name==="ubicSala") app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"ubicSala",sala:view.sala}}));
   if(view.name==="camara"){ const sala=view.sala, c=camActiva(sala);
-    const vb=$("#cVacia"); if(vb) vb.onclick=()=>{ draft={fecha:today(),destino:""}; go({name:"vaciar",sala}); };
+    const vb=$("#cVacia"); if(vb) vb.onclick=()=>{ draft={fecha:today(),destino:"",sel:vacItems(sala).map(y=>y.id)}; go({name:"vaciar",sala}); };
     app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"camara",sala}}));
     const fechaOk=()=>{ const f=$("#cFecha").value; if(!f){ toast("Elige la fecha"); return null; } if(f>today()){ toast("La fecha no puede ser futura"); return null; } return f; };
     if(!c){ $("#cLlena").onclick=()=>{ const f=fechaOk(); if(!f) return;
@@ -1610,22 +1618,30 @@ function bindView(){
       c.tallas=nt; c.delOps=(c.delOps||[]).concat(quitadas.map(t=>({t:"Tallas",col:"ID app",val:c.id+"_"+t})),extra);
       commit(c); toast("Tallas guardadas"); go({name:"lote",id:c.id}); };
   }
-  if(view.name==="vaciar"){ const sala=view.sala;
+  if(view.name==="vaciar"){ const sala=view.sala, it=vacItems(sala);
     $("#f").onsubmit=e=>e.preventDefault();
     $("#cancel").onclick=()=>go({name:"camara",sala});
     const keep=()=>{ draft.fecha=$("#vfecha").value||today(); };
+    const vt=$("#vTodo"); if(vt) vt.onclick=()=>{ keep(); draft.sel = draft.sel.length===it.length ? [] : it.map(y=>y.id); render(); };
+    app.querySelectorAll("[data-vlote]").forEach(b=>b.onclick=()=>{ keep(); const ids=it.filter(y=>y.l.id===b.dataset.vlote).map(y=>y.id), all=ids.every(k=>draft.sel.includes(k));
+      draft.sel = all ? draft.sel.filter(k=>!ids.includes(k)) : [...new Set(draft.sel.concat(ids))]; render(); });
+    app.querySelectorAll("[data-vk]").forEach(b=>b.onclick=()=>{ keep(); const k=b.dataset.vk; draft.sel = draft.sel.includes(k) ? draft.sel.filter(x=>x!==k) : draft.sel.concat([k]); render(); });
     app.querySelectorAll(".dest button").forEach(b=>b.onclick=()=>{ keep(); draft.destino=b.dataset.d; render(); });
-    $("#vOk").onclick=async()=>{ keep(); const mU=mapaUbic()[sala], ls=Object.values(mU||{}), c=camActiva(sala);
+    $("#vOk").onclick=async()=>{ keep(); const c=camActiva(sala), sel=it.filter(y=>draft.sel.includes(y.id));
       if(draft.fecha>today()){ toast("La fecha no puede ser futura"); return; }
-      if(ls.length&&!draft.destino){ $("#e_vd").textContent="Elige la bodega de destino"; toast("Elige la bodega"); return; }
-      if(ls.length&&!await ask(`¿Mover ${fmtN(piezasMapa(mU),0)} piezas (${ls.length} lote${ls.length>1?"s":""}) de ${salaCorta(sala)} a ${salaCorta(draft.destino)}?`,"Mover")) return;
-      let i=0; ls.forEach(y=>{ const cl=JSON.parse(JSON.stringify(y.l)), tl=y.ts.filter(t=>cl.tallas[t]).sort(kCmp);
+      if(!it.length){ if(c) commitCam(Object.assign({},c,{fechaVacia:draft.fecha})); if(c) toast("Ciclo cerrado"); go({name:"camara",sala}); return; }
+      let bad=false; if(!sel.length){ $("#e_vs").textContent="Elige lo que se mueve"; bad=true; } if(!draft.destino){ $("#e_vd").textContent="Elige la bodega de destino"; bad=true; }
+      if(bad){ toast("Revisa los campos marcados"); return; }
+      const nSel=sel.reduce((a,y)=>a+y.n,0), resto=it.length-sel.length;
+      if(!await ask(`¿Mover ${fmtN(nSel,0)} piezas de ${salaCorta(sala)} a ${salaCorta(draft.destino)}?${resto?"":" La cámara quedará vacía."}`,"Mover")) return;
+      const porLote={}; sel.forEach(y=>(porLote[y.l.id]=porLote[y.l.id]||[]).push(y.t));
+      let i=0; Object.keys(porLote).forEach(id=>{ const cl=JSON.parse(JSON.stringify(state.lotes[id])), tl=porLote[id].filter(t=>cl.tallas[t]).sort(kCmp);
         const m={mid:uid(),fecha:draft.fecha,ts:Date.now()+(i++),destino:draft.destino,tallas:tl,desde:{},piezas:{}};
         tl.forEach(t=>{ m.desde[t]=sala; m.piezas[t]=cl.tallas[t].n; });
         cl.movs=(cl.movs||[]).concat([m]); commit(cl); });
-      if(c) commitCam(Object.assign({},c,{fechaVacia:draft.fecha}));
-      toast(ls.length?`${salaCorta(sala)} vaciada → ${salaCorta(draft.destino)}`:"Ciclo cerrado");
-      go({name:"camara",sala}); };
+      const dest=draft.destino;
+      if(!resto){ if(c) commitCam(Object.assign({},c,{fechaVacia:draft.fecha})); toast(`${salaCorta(sala)} vaciada`); go({name:"camara",sala}); }
+      else { toast(`${fmtN(nSel,0)} piezas → ${salaCorta(dest)}. Elige dónde va el resto`); draft={fecha:draft.fecha,destino:"",sel:vacItems(sala).map(y=>y.id)}; go({name:"vaciar",sala}); } };
   }
   if(view.name==="mover"){
     $("#f").onsubmit=e=>e.preventDefault();
