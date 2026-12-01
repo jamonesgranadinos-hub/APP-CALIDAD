@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.19 · 26/11/2026";
+const APP_VERSION = "3.20 · 01/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -365,6 +365,7 @@ function render(){
   else if(view.name==="ubic") app.innerHTML = vUbic();
   else if(view.name==="buscar") app.innerHTML = vBuscar();
   else if(view.name==="camara") app.innerHTML = vCamara();
+  else if(view.name==="ubicSala") app.innerHTML = vUbicSala();
   else if(view.name.startsWith("inv")) app.innerHTML = adminSesion()||view.name==="invLogin" ? ({inv:vInv,invSala:vInvSala,invForm:vInvForm,invAuto:vInvAuto,invLogin:vInvLogin,invClave:vInvClave,invNuevo:vInvNuevo}[view.name]||vInv)() : vInvLogin();
   else if(view.name==="escanear") app.innerHTML = vEscanear();
   else if(view.name==="traz") app.innerHTML = vTraz();
@@ -635,7 +636,7 @@ function vLote(){
   if(l.anterior) return vLoteAnt(l);
   const ts = ordenTest(l);
   const s = stats(ts);
-  return `<button class="back" data-go="entrada">← Lotes</button>
+  return `${view.from?volverA():`<button class="back" data-go="entrada">← Lotes</button>`}
   <div class="row"><h1 class="grow" style="margin-bottom:6px">Lote ${esc(l.loteInterno)}</h1><button class="btn" id="editLote">✎ Editar lote</button></div>
   <div class="card kv">
     <div><span>Fecha entrada</span><b>${fmtD(l.fechaEntrada)}</b></div>
@@ -762,7 +763,7 @@ function vMover(){
 }
 function vLoteAnt(l){
   const ms=Object.values(state.mant).filter(x=>!x.deleted&&(x.loteId===l.id||normLI(x.lote)===normLI(l.loteInterno))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  return `<button class="back" data-go="ubic">← Ubicación de lotes</button>
+  return `${view.from?volverA():`<button class="back" data-go="ubic">← Ubicación de lotes</button>`}
   <div class="row"><h1 class="grow" style="margin-bottom:6px">Lote ${esc(l.loteInterno)}</h1><button class="btn" id="editAnt">✎ Editar</button></div>
   <div class="card kv">
     <div><span>Tipo</span><b>Lote anterior a la app</b></div>
@@ -1251,7 +1252,7 @@ function estadoCam(sala){ const c=camActiva(sala); if(!c) return {cls:"",txt:"Si
   return {cls:"done",txt:`Llena · ${d} de ${DIAS_AJUSTE} días`,c}; }
 function vCamara(){
   const x=SALA[view.sala], c=camActiva(x.c), h=camHist(x.c);
-  const lotes=lotesVivos().map(l=>{ const u=ubicaciones(l), ts=tallasDe(l).filter(t=>u[t]&&u[t].dest===x.c); return ts.length?{l,ts,n:ts.reduce((a,t)=>a+l.tallas[t].n,0)}:null; }).filter(Boolean);
+  const mU=mapaUbic()[x.c], nLot=piezasMapa(mU);
   let cuerpo;
   if(!c) cuerpo=`<div class="card">
       <p style="margin-top:0;font-size:19px">Marca la cámara cuando quede <b>llena</b>. A los <b>${DIAS_AJUSTE} días</b> aparecerá un aviso en el inicio para subir la temperatura y bajar la humedad, y se mantendrá los <b>${DIAS_ADAPT} días</b> de adaptación.</p>
@@ -1276,26 +1277,46 @@ function vCamara(){
   return `<button class="back" data-go="ubic">← Ubicación de lotes</button>
   <h1 style="margin-bottom:4px">${esc(x.n)}</h1><p class="muted" style="margin-top:0">${c?"Cámara llena":"Llenándose o sin marcar"}${c&&state.pendC[c.id]?' <span class="dot" title="Pendiente de enviar"></span>':""}</p>
   ${cuerpo}
-  <h2>Lotes en esta cámara <span class="muted" style="font-size:18px;font-weight:500">· ${fmtN(lotes.reduce((a,y)=>a+y.n,0),0)} piezas</span></h2>
-  ${lotes.length?`<div class="list">${lotes.map(y=>`<button class="card lote" data-lote="${y.l.id}"><div><div class="li">Lote ${esc(y.l.loteInterno)}</div><div class="meta">${esc(listaK(y.ts))} · ${fmtN(y.n,0)} piezas</div></div></button>`).join("")}</div>`:`<div class="empty">Ningún lote ubicado aquí ahora mismo.</div>`}
+  <h2>Lotes en esta cámara <span class="muted" style="font-size:18px;font-weight:500">· ${fmtN(nLot,0)} piezas</span></h2>
+  ${listaLotesSala(mU)}
   ${h.length?`<h2>Ciclos anteriores</h2><div class="card"><div class="kv">${h.slice(0,6).map(y=>`<div><span>Llena ${fmtD(y.fechaLlena)}</span><b>vaciada ${fmtD(y.fechaVacia)}</b></div>`).join("")}</div></div>`:""}`;
 }
-function vUbic(){
-  const mapa={};
+function mapaUbic(){ const mapa={};
   lotesVivos().forEach(l=>{ const u=ubicaciones(l); tallasDe(l).forEach(t=>{ const c=u[t]?u[t].dest:"_"; ((mapa[c]=mapa[c]||{})[l.id]=mapa[c][l.id]||{l,ts:[]}).ts.push(t); }); });
-  const salas=SALAS.filter(x=>mapa[x.c]).map(x=>x.c).concat(mapa._?["_"]:[]);
+  return mapa; }
+const piezasMapa = m => Object.values(m||{}).reduce((a,x)=>a+x.ts.reduce((b,t)=>b+x.l.tallas[t].n,0),0);
+function listaLotesSala(m){ const ls=Object.values(m||{}).sort((a,b)=>a.l.loteInterno.localeCompare(b.l.loteInterno));
+  return ls.length?`<div class="list">${ls.map(x=>`<button class="card lote" data-lote="${x.l.id}"><div><div class="li">Lote ${esc(x.l.loteInterno)}${x.l.anterior?' <span class="tag">Anterior</span>':""}${state.pend[x.l.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</div>
+      <div class="meta">${(()=>{ const g={}; x.ts.slice().sort(kCmp).forEach(t=>(g[kTipo(t)]=g[kTipo(t)]||[]).push(`${kTalla(t)} (${fmtN(x.l.tallas[t].n,0)})`)); return Object.keys(g).map(tp=>(tp?`<b>${esc(tp)}</b>: `:"")+g[tp].join(" · ")).join("<br>"); })()}</div>
+      <div class="meta">${fmtN(x.ts.reduce((b,t)=>b+x.l.tallas[t].n,0),0)} piezas</div></div></button>`).join("")}</div>`
+  : `<div class="empty">Ningún lote ubicado aquí ahora mismo.</div>`; }
+function vUbic(){
+  const mapa=mapaUbic();
+  const tile=x=>{ const m=mapa[x.c], n=m?Object.keys(m).length:0, p=piezasMapa(m);
+    if(x.g==="Post salado"){ const e=estadoCam(x.c);
+      return `<button class="sala ${e.cls}" data-cam="${x.c}"><span class="sn">${esc(x.s)}</span><span class="sv">${n?`${fmtN(p,0)} pzs · ${n} lote${n>1?"s":""}`:"Sin lotes"}</span><span class="ss" style="${e.c?"":"color:var(--muted)"}">${e.c?e.txt:"Sin marcar llena"}</span></button>`; }
+    return `<button class="sala ${n?"done":""}" data-usala="${x.c}"><span class="sn">${esc(x.s)}</span><span class="sv">${n?`${fmtN(p,0)} piezas`:""}</span><span class="ss" style="${n?"":"color:var(--muted)"}">${n?`${n} lote${n>1?"s":""}`:"Vacía"}</span></button>`; };
+  const grupo=(titulo,xs)=>xs.length?`<h2>${titulo}</h2><div class="salas">${xs.map(tile).join("")}</div>`:"";
+  const otras=SALAS.filter(x=>x.g==="Otras salas"&&mapa[x.c]);
   return `<button class="back" data-go="home">← Inicio</button>
   <h1>Ubicación de lotes</h1>
   <div class="row" style="margin-bottom:6px"><button class="btn pri big grow" id="nuevoAnt" style="width:auto">＋ Añadir lote anterior</button><button class="btn" data-go="buscar" style="min-height:84px">🔍 Buscar lote</button></div>
-  <p class="muted" style="font-size:16px;margin-top:4px">Para lotes que entraron antes de usar la app: solo se apuntan sus tallas y dónde están.</p>
-  <h2>Cámaras de post salado</h2>
-  <div class="salas">${PS_SALAS.map(x=>{ const e=estadoCam(x.c); return `<button class="sala ${e.cls}" data-cam="${x.c}"><span class="sn">${esc(x.s)}</span>${e.c?`<span class="sv">Llena el ${fmtD(e.c.fechaLlena).slice(0,5)}</span>`:""}<span class="ss" style="${e.c?"":"color:var(--muted)"}">${e.txt}</span></button>`; }).join("")}</div>
-  <p class="muted" style="font-size:16px;margin-top:4px">Toca una cámara para marcarla llena. A los ${DIAS_AJUSTE} días avisa en el inicio para subir la temperatura y bajar la humedad durante los ${DIAS_ADAPT} días de adaptación.</p>
-  ${salas.length?salas.map(c=>{ const ls=Object.values(mapa[c]); const tot=ls.reduce((a,x)=>a+x.ts.reduce((b,t)=>b+x.l.tallas[t].n,0),0);
-    return `<h2>${c==="_"?"Sin ubicar todavía":esc(SALA[c].n)} <span class="muted" style="font-size:18px;font-weight:500">· ${fmtN(tot,0)} piezas</span></h2><div class="list">
-    ${ls.map(x=>`<button class="card lote" data-lote="${x.l.id}"><div><div class="li">Lote ${esc(x.l.loteInterno)}${x.l.anterior?' <span class="tag">Anterior</span>':""}${state.pend[x.l.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</div>
-      <div class="meta">${(()=>{ const g={}; x.ts.slice().sort(kCmp).forEach(t=>(g[kTipo(t)]=g[kTipo(t)]||[]).push(`${kTalla(t)} (${fmtN(x.l.tallas[t].n,0)})`)); return Object.keys(g).map(tp=>(tp?`<b>${esc(tp)}</b>: `:"")+g[tp].join(" · ")).join("<br>"); })()}</div></div></button>`).join("")}</div>`; }).join("")
-  : `<div class="empty">Todavía no hay lotes con tallas registradas. Entra en un lote y pulsa «Apuntar piezas por talla».</div>`}`;
+  <p class="muted" style="font-size:16px;margin-top:4px">Toca una cámara o bodega para ver los lotes que hay dentro.</p>
+  ${grupo("Cámaras de salazón",SALAS.filter(x=>x.g==="Salazón"))}
+  ${grupo("Cámaras de post salado",PS_SALAS)}
+  <p class="muted" style="font-size:16px;margin-top:4px">Dentro de cada cámara de post salado puedes marcarla llena: a los ${DIAS_AJUSTE} días avisa para subir la temperatura y bajar la humedad durante los ${DIAS_ADAPT} días de adaptación.</p>
+  ${grupo("Bodegas",SALAS.filter(x=>x.g==="Bodegas"))}
+  ${grupo("Estufajes",SALAS.filter(x=>x.g==="Estufajes"))}
+  ${grupo("Otras salas",otras)}
+  ${mapa._?`<button class="card" data-usala="_" style="width:100%;text-align:left;margin-top:16px;border-color:var(--warn,#d9a400)"><b>Sin ubicar todavía: ${fmtN(piezasMapa(mapa._),0)} piezas</b><br><span class="muted">${Object.keys(mapa._).length} lote(s) con tallas sin cámara asignada</span></button>`:""}`;
+}
+const volverA = () => { const f=view.from; const t = f.name==="invAuto"?"Inventario":(f.sala==="_"?"Sin ubicar":(SALA[f.sala]?SALA[f.sala].s:"Volver")); return `<button class="back" data-volver="1">← ${esc(t)}</button>`; };
+function vUbicSala(){
+  const c=view.sala, m=mapaUbic()[c], n=m?Object.keys(m).length:0;
+  return `<button class="back" data-go="ubic">← Ubicación de lotes</button>
+  <h1 style="margin-bottom:4px">${c==="_"?"Sin ubicar todavía":esc(SALA[c].n)}</h1>
+  <p class="muted" style="margin-top:0">${n?`${n} lote${n>1?"s":""} · ${fmtN(piezasMapa(m),0)} piezas`:"Vacía"}</p>
+  ${listaLotesSala(m)}`;
 }
 function ordenTest(l){ return (l.testigos||[]).map((t,i)=>[t,i]).sort((a,b)=>((a[0].ts||0)-(b[0].ts||0))||(a[1]-b[1])).map(x=>x[0]); }
 
@@ -1383,6 +1404,7 @@ function vTestForm(){
 function bindView(){
   const app = $("#app");
   app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go({name:b.dataset.go}));
+  app.querySelectorAll("[data-volver]").forEach(b=>b.onclick=()=>go(view.from));
   if(view.name==="entrada"){
     $("#nuevoLote").onclick=()=>{ draft={loteInterno:"",fechaEntrada:today(),proveedor:"",loteOrigen:"",albaran:"",dac:"",nPiezas:null,pesoTotal:null,prodConformes:"",docRevisada:"",cumpleEspec:"",aptoExport:"",destinoNoApto:"",responsable:RESP_DEF,hallazgos:""}; go({name:"loteForm"}); };
     app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote}));
@@ -1445,8 +1467,9 @@ function bindView(){
   }
   if(view.name==="home"){ app.querySelectorAll("[data-avlote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.avlote}));
     app.querySelectorAll("[data-avcam]").forEach(b=>b.onclick=()=>go({name:"camara",sala:b.dataset.avcam})); }
+  if(view.name==="ubicSala") app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"ubicSala",sala:view.sala}}));
   if(view.name==="camara"){ const sala=view.sala, c=camActiva(sala);
-    app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote}));
+    app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"camara",sala}}));
     const fechaOk=()=>{ const f=$("#cFecha").value; if(!f){ toast("Elige la fecha"); return null; } if(f>today()){ toast("La fecha no puede ser futura"); return null; } return f; };
     if(!c){ $("#cLlena").onclick=()=>{ const f=fechaOk(); if(!f) return;
         commitCam({id:uid(),sala,salaNombre:SALA[sala].n,ordenSala:SALA[sala].o,fechaLlena:f,fechaAjuste:"",fechaVacia:"",obs:$("#cObs").value.trim(),deleted:false});
@@ -1458,6 +1481,7 @@ function bindView(){
     } }
   if(view.name==="ubic"){ app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote}));
     app.querySelectorAll("[data-cam]").forEach(b=>b.onclick=()=>go({name:"camara",sala:b.dataset.cam}));
+    app.querySelectorAll("[data-usala]").forEach(b=>b.onclick=()=>go({name:"ubicSala",sala:b.dataset.usala}));
     $("#nuevoAnt").onclick=()=>{ draft={loteInterno:"",fechaEntrada:"",obs:"",todas:"",desde:"",grupos:[{tipo:"",n:{},d:{},sala:{}}]}; go({name:"antForm"}); }; }
   if(view.name==="invLogin"||(view.name.startsWith("inv")&&!adminSesion())){
     $("#f")&&($("#f").onsubmit=e=>e.preventDefault());
@@ -1485,7 +1509,7 @@ function bindView(){
     $("#invClave").onclick=()=>go({name:"invClave"});
     $("#invSalir").onclick=()=>{ cerrarSesion(); toast("Sesión cerrada"); go({name:"home"}); };
   }
-  else if(view.name==="invAuto"){ app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote})); }
+  else if(view.name==="invAuto"){ app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"invAuto",sala:view.sala}})); }
   else if(view.name==="invNuevo"){
     $("#nInvOk").onclick=()=>{ const n=$("#nInv").value.trim(); if(!n){ toast("Escribe un nombre"); return; } state.invSel=n; persist(); toast("Inventario «"+n+"» iniciado"); go({name:"inv"}); };
   }
