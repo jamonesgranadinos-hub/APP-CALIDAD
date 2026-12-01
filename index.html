@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.22 · 01/12/2026";
+const APP_VERSION = "3.23 · 01/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -771,6 +771,8 @@ function vLoteAnt(l){
     <div><span>Fecha de entrada</span><b>${l.fechaEntrada?fmtD(l.fechaEntrada):"—"}</b></div>
     ${l.obs?`<div style="grid-column:1/-1"><span>Observaciones</span><b>${esc(l.obs)}</b></div>`:""}
   </div>
+  <button class="btn pri" id="completarAnt" style="width:100%;margin-bottom:6px">✎ Completar los datos de entrada del lote</button>
+  <p class="muted" style="font-size:16px;margin-top:4px">Proveedor, albarán, nº de piezas, peso, sal, validación y testigos. El lote pasará a la lista de Lotes como uno normal y conserva sus tallas y ubicación.</p>
   ${vTallasLote(l)}
   ${ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:""}`;
 }
@@ -1354,7 +1356,8 @@ function vLoteForm(){
   const provs = [...new Set(lotesVivos().map(l=>l.proveedor).filter(Boolean))];
   const seg = k => `<div class="seg" data-seg="${k}"><button type="button" class="si ${d[k]==="SI"?"on":""}" data-v="SI">SI</button><button type="button" class="no ${d[k]==="NO"?"on":""}" data-v="NO">NO</button></div>`;
   return `<button class="back" id="cancel">← ${isNew?"Cancelar":"Volver sin guardar"}</button>
-  <h1>${isNew?"Nuevo lote":"Editar lote "+esc(d.loteInterno)}</h1>
+  <h1>${isNew?"Nuevo lote":(d.convertir?"Completar lote ":"Editar lote ")+esc(d.loteInterno)}</h1>
+  ${d.convertir?`<p class="muted" style="margin-top:-6px">Lote anterior a la app. Las observaciones que tenía están en «Hallazgos».</p>`:""}
   <form id="f" autocomplete="off" novalidate>
     <div class="card">
       <div class="grid2">
@@ -1440,7 +1443,9 @@ function bindView(){
   }
   if(view.name==="lote"){
     const l=state.lotes[view.id];
-    if(l.anterior){ $("#editAnt").onclick=()=>{ draft={loteInterno:l.loteInterno,fechaEntrada:l.fechaEntrada||"",obs:l.obs||""}; go({name:"antForm",id:l.id}); }; }
+    if(l.anterior){ $("#editAnt").onclick=()=>{ draft={loteInterno:l.loteInterno,fechaEntrada:l.fechaEntrada||"",obs:l.obs||""}; go({name:"antForm",id:l.id}); };
+      $("#completarAnt").onclick=()=>{ draft=Object.assign({proveedor:"",loteOrigen:"",albaran:"",dac:"",nPiezas:null,pesoTotal:null,loteSal:"",prodConformes:"",docRevisada:"",cumpleEspec:"",aptoExport:"",destinoNoApto:"",responsable:RESP_DEF,hallazgos:""},
+          JSON.parse(JSON.stringify(l)),{fechaEntrada:l.fechaEntrada||today(),hallazgos:l.obs||"",convertir:true}); go({name:"loteForm",id:l.id}); }; }
     else {
     const edit=()=>{ draft=JSON.parse(JSON.stringify(l)); go({name:"loteForm",id:l.id}); };
     $("#editLote").onclick=edit; $("#editVal").onclick=()=>{ edit(); setTimeout(()=>{ const h=document.querySelectorAll("h2")[0]; h&&h.scrollIntoView(); },30); };
@@ -1753,7 +1758,9 @@ function saveLote(){
   if(bad){ toast("Revisa los campos marcados"); const f=document.querySelector(".err"); f&&f.scrollIntoView({block:"center"}); return; }
   d.nPiezas=np.v; d.pesoTotal=pt.v; d.loteSal=$("#loteSal").value.trim().toUpperCase(); d.kgSal=kgSal(np.v);
   let lote;
-  if(view.id){ lote=Object.assign(JSON.parse(JSON.stringify(state.lotes[view.id])), d); }
+  if(view.id){ lote=Object.assign(JSON.parse(JSON.stringify(state.lotes[view.id])), d);
+    if(lote.convertir){ lote.anterior=false; delete lote.obs; lote.delOps=(lote.delOps||[]).concat([{t:"Lotes anteriores",col:"ID app",val:lote.id}]); }
+    delete lote.convertir; }
   else { lote=Object.assign({id:uid(), createdAt:Date.now(), testigos:[], deleted:false}, d); }
   commit(lote);
   toast(view.id?"Lote guardado":"Lote creado");
@@ -1816,7 +1823,7 @@ function desdeServidor(datos){
   objetos(datos.Testigos).forEach(r=>{ const l=lotes[sv(r["ID lote app"])], tid=sv(r["ID testigo app"]); if(!l||!tid) return;
     l.testigos.push({tid,n:sv(r["Nº testigo"]),fecha:sv(r["Fecha"]),pieza:sv(r["Nº pieza"]),tipo:sv(r["Tipo"]),peso:nv(r["Peso (kg)"]),clas:sv(r["Clasificación"]),temp:nv(r["Tª (ºC)"]),ph:nv(r["pH"]),
       grasa:nv(r["Grasa"]),etg:sv(r["ETG"]),obs:sv(r["Observaciones"])}); });
-  objetos(datos["Lotes anteriores"]).forEach(r=>{ const id=sv(r["ID app"]); if(!id) return;
+  objetos(datos["Lotes anteriores"]).forEach(r=>{ const id=sv(r["ID app"]); if(!id||lotes[id]) return;
     lotes[id]={id,anterior:true,loteInterno:sv(r["Lote interno"]),fechaEntrada:sv(r["Fecha entrada"]),obs:sv(r["Observaciones"]),testigos:[]}; });
   Object.values(lotes).forEach(l=>{ l.tallas={}; l.movs=[]; });
   objetos(datos.Tallas).forEach(r=>{ const l=lotes[sv(r["ID lote"])], t=sv(r["Talla"]); if(!l||!TALLAS.includes(t)) return;
