@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.23 · 01/12/2026";
+const APP_VERSION = "3.24 · 14/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -550,13 +550,23 @@ function vInc(){
 function vIncForm(){
   const d=draft, isNew=!state.inc[d.id]||state.inc[d.id].deleted;
   const grupos=[...new Set(SALAS.map(x=>x.g))];
+  if(isNew&&!d.salas) d.salas=d.sala?[d.sala]:[];
+  const salasHTML = isNew ? `<div class="f"><label class="l">Salas afectadas <span class="req">*</span> <span class="muted" style="font-weight:500">· marca una o varias</span></label>
+      ${grupos.map(g=>`<div class="row" style="margin:12px 0 6px"><b class="grow" style="font-size:18px">${g}</b>${SALAS.filter(x=>x.g===g).length>1?`<button type="button" class="btn" data-ig="${esc(g)}" style="min-height:44px;font-size:16px;padding:4px 12px">Todas</button>`:""}</div>
+        <div class="dest">${SALAS.filter(x=>x.g===g).map(x=>`<button type="button" data-is="${x.c}" class="${d.salas.includes(x.c)?"on":""}">${esc(x.s)}</button>`).join("")}</div>`).join("")}
+      <div class="ferr" id="e_isala"></div><p id="iCuenta" style="font-weight:700;margin:8px 0 0"></p></div>
+    <div class="grid2">
+      <div class="f"><label class="l" for="ifecha">Fecha</label><input class="in" type="date" id="ifecha" value="${esc(d.fecha)}"></div>
+      <div class="f"><label class="l" for="ihasta">Hasta el día <span class="muted" style="font-weight:500">(si dura varios días)</span></label><input class="in" type="date" id="ihasta" value="${esc(d.hasta||"")}"><div class="ferr" id="e_ihasta"></div></div>
+    </div>` : "";
   return `<button class="back" id="cancel">← ${isNew?"Cancelar":"Volver sin guardar"}</button>
   <h1>${isNew?"Nueva incidencia":"Editar incidencia"}</h1>
   <form id="f" autocomplete="off" novalidate><div class="card">
-    <div class="grid2">
+    ${salasHTML}
+    <div class="grid2" style="${isNew?"display:none":""}">
       <div class="f"><label class="l" for="isala">Sala <span class="req">*</span></label>
         <select class="in" id="isala"><option value="">— Elige la sala —</option>${grupos.map(g=>`<optgroup label="${g}">${SALAS.filter(x=>x.g===g).map(x=>`<option value="${x.c}"${d.sala===x.c?" selected":""}>${esc(x.n)}</option>`).join("")}</optgroup>`).join("")}</select><div class="ferr" id="e_isala"></div></div>
-      <div class="f"><label class="l" for="ifecha">Fecha</label><input class="in" type="date" id="ifecha" value="${esc(d.fecha)}"></div>
+      ${isNew?"":`<div class="f"><label class="l" for="ifecha">Fecha</label><input class="in" type="date" id="ifecha" value="${esc(d.fecha)}"></div>`}
     </div>
     <div class="f"><label class="l">Tipo de incidencia <span class="req">*</span></label>
       <div class="tipos" id="itipos">${TIPOS_INC.map(t=>`<button type="button" data-t="${esc(t)}" class="${d.tipo===t?"on":""}">${esc(t)}</button>`).join("")}</div><div class="ferr" id="e_itipo"></div></div>
@@ -579,8 +589,30 @@ function pintarFoto(){
   const ft=$("#fotoTxt"); if(ft) ft.textContent = box.innerHTML ? "📷 Cambiar foto" : "📷 Hacer o elegir foto";
   const q=$("#quitarFoto"); if(q) q.onclick=()=>{ d.fotoData=null; d.quitarFoto=true; pintarFoto(); };
 }
+const diasIncs = (desde,hasta) => { const r=[desde]; if(!hasta||hasta<=desde) return r; let f=desde; while(f<hasta&&r.length<62){ f=addDays(f,1); r.push(f); } return r; };
+async function saveIncVarias(){
+  const d=draft; let bad=false;
+  d.fecha=$("#ifecha").value||today(); d.hasta=$("#ihasta").value; d.nota=$("#inota").value.trim();
+  ["e_isala","e_itipo","e_inota","e_ihasta"].forEach(i=>$("#"+i).textContent="");
+  if(!d.salas.length){ $("#e_isala").textContent="Marca al menos una sala"; bad=true; }
+  if(d.hasta&&d.hasta<d.fecha){ $("#e_ihasta").textContent="Debe ser igual o posterior a la fecha"; bad=true; }
+  if(d.hasta&&diasEntre(d.fecha,d.hasta)>61){ $("#e_ihasta").textContent="Como máximo 2 meses"; bad=true; }
+  if(!d.tipo){ $("#e_itipo").textContent="Elige el tipo de incidencia"; bad=true; }
+  if(!d.nota){ $("#inota").classList.add("err"); $("#e_inota").textContent="Describe brevemente la incidencia"; bad=true; }
+  if(bad){ toast("Revisa los campos marcados"); return; }
+  const dias=diasIncs(d.fecha,d.hasta), salas=SALAS.filter(x=>d.salas.includes(x.c)), n=salas.length*dias.length;
+  if(n>1&&!await ask(`Se van a crear ${n} incidencias: ${salas.length} sala${salas.length>1?"s":""}${dias.length>1?` × ${dias.length} días (del ${fmtD(dias[0])} al ${fmtD(dias[dias.length-1])})`:` el ${fmtD(dias[0])}`}. ¿Continuar?`,"Crear")) return;
+  const now=new Date(), hora=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+  let first=true;
+  for(const f of dias) for(const x of salas){ const id=first?d.id:uid(); first=false;
+    const inc={id,fecha:f,hora,sala:x.c,salaNombre:x.n,orden:x.o,tipo:d.tipo,nota:d.nota,foto:false,fotoUrl:"",deleted:false};
+    if(d.fotoData){ await fotosDB.put(id,d.fotoData); inc.foto=true; }
+    commitInc(inc); }
+  toast(n>1?`${n} incidencias guardadas`:"Incidencia guardada"); go({name:"inc",fecha:d.fecha});
+}
 async function saveInc(){
   const d=draft; let bad=false;
+  if(d.salas) return saveIncVarias();
   d.sala=$("#isala").value; d.fecha=$("#ifecha").value||today(); d.nota=$("#inota").value.trim();
   ["e_isala","e_itipo","e_inota"].forEach(i=>$("#"+i).textContent="");
   if(!d.sala){ $("#isala").classList.add("err"); $("#e_isala").textContent="Elige la sala"; bad=true; }
@@ -1712,6 +1744,13 @@ function bindView(){
     $("#ifoto").onchange=async e=>{ const file=e.target.files&&e.target.files[0]; if(!file) return;
       try{ toast("Preparando foto…"); draft.fotoData=await comprimir(file); draft.quitarFoto=false; pintarFoto(); }catch(err){ toast("No se pudo leer la foto"); } e.target.value=""; };
     $("#iSave").onclick=saveInc;
+    if(draft.salas){ const cuenta=()=>{ const c=$("#iCuenta"); if(c) c.textContent=draft.salas.length?`${draft.salas.length} sala${draft.salas.length>1?"s":""} marcada${draft.salas.length>1?"s":""}: ${SALAS.filter(x=>draft.salas.includes(x.c)).map(x=>x.s).join(", ")}`:""; };
+      const pinta=()=>{ app.querySelectorAll("[data-is]").forEach(b=>b.classList.toggle("on",draft.salas.includes(b.dataset.is)));
+        app.querySelectorAll("[data-ig]").forEach(b=>{ const all=SALAS.filter(x=>x.g===b.dataset.ig).every(x=>draft.salas.includes(x.c)); b.textContent=all?"Ninguna":"Todas"; b.classList.toggle("pri",all); }); cuenta(); };
+      app.querySelectorAll("[data-is]").forEach(b=>b.onclick=()=>{ const c=b.dataset.is; draft.salas=draft.salas.includes(c)?draft.salas.filter(x=>x!==c):draft.salas.concat([c]); $("#e_isala").textContent=""; pinta(); });
+      app.querySelectorAll("[data-ig]").forEach(b=>b.onclick=()=>{ const cs=SALAS.filter(x=>x.g===b.dataset.ig).map(x=>x.c), all=cs.every(c=>draft.salas.includes(c));
+        draft.salas = all ? draft.salas.filter(c=>!cs.includes(c)) : [...new Set(draft.salas.concat(cs))]; $("#e_isala").textContent=""; pinta(); });
+      pinta(); }
     const del=$("#delInc"); if(del) del.onclick=async()=>{ if(await ask("¿Borrar esta incidencia?","Borrar")){ await fotosDB.del(draft.id);
       commitInc(Object.assign({},state.inc[draft.id],{deleted:true,foto:false})); toast("Incidencia borrada"); go({name:"inc",fecha:draft.fecha}); } };
     pintarFoto();
