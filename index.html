@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.24 · 14/12/2026";
+const APP_VERSION = "3.25 · 15/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -231,8 +231,8 @@ function tallasFilas(l){ const u=ubicaciones(l); return tallasDe(l).map(t=>({"Lo
 function movFilas(l){ const r=[]; (l.movs||[]).forEach(m=>m.tallas.forEach(t=>r.push({"Fecha":dmy(m.fecha),"Lote interno":l.loteInterno,"Tipo":kTipo(t),"Talla":kTalla(t),"Nº piezas":m.piezas&&m.piezas[t]!=null?m.piezas[t]:(l.tallas[t]?l.tallas[t].n:""),
   "Desde":m.desde&&m.desde[t]&&SALA[m.desde[t]]?SALA[m.desde[t]].n:"","Hacia":SALA[m.destino]?SALA[m.destino].n:m.destino,"Hora registro":m.ts?new Date(m.ts).toTimeString().slice(0,5):"",
   "ID app":m.mid+"_"+t,"ID mov":m.mid,"ID lote":l.id,"Código hacia":m.destino,"TS":m.ts||0}))); return r; }
-TABLAS["Lotes anteriores"]={ cab:["Lote interno","Fecha entrada","Observaciones","ID app"], k:"ID app", ocultas:["ID app"], orden:[["Lote interno",1]],
-  fmt:{"Lote interno":"@","Fecha entrada":"dd/mm/yyyy","Observaciones":"@"} };
+TABLAS["Lotes anteriores"]={ cab:["Lote interno","Fecha entrada","Proveedor","Nº piezas lote","Peso total lote (kg)","Observaciones","ID app"], k:"ID app", ocultas:["ID app"], orden:[["Lote interno",1]],
+  fmt:{"Lote interno":"@","Fecha entrada":"dd/mm/yyyy","Proveedor":"@","Nº piezas lote":"#,##0","Peso total lote (kg)":"#,##0.00","Observaciones":"@"} };
 TABLAS.Manteca={ cab:["Fecha","Lote","Tipo","Talla","Nº piezas","Hora registro","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"], orden:[["Fecha",1],["Hora registro",1]],
   fmt:{"Fecha":"dd/mm/yyyy","Lote":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Hora registro":"@"} };
 const mantFila = x => ({"Fecha":dmy(x.fecha),"Lote":x.lote,"Tipo":x.tipo||"","Talla":x.talla,"Nº piezas":x.piezas,"Hora registro":x.hora,"ID app":x.id,"ID lote":x.loteId||""});
@@ -801,6 +801,8 @@ function vLoteAnt(l){
   <div class="card kv">
     <div><span>Tipo</span><b>Lote anterior a la app</b></div>
     <div><span>Fecha de entrada</span><b>${l.fechaEntrada?fmtD(l.fechaEntrada):"—"}</b></div>
+    ${l.proveedor?`<div><span>Proveedor</span><b>${esc(l.proveedor)}</b></div>`:""}
+    ${l.nPiezas!=null?`<div><span>Piezas en la entrada</span><b>${fmtN(l.nPiezas,0)}${l.pesoTotal!=null?` · ${fmtN(l.pesoTotal,2)} kg`:""}</b></div>`:""}
     ${l.obs?`<div style="grid-column:1/-1"><span>Observaciones</span><b>${esc(l.obs)}</b></div>`:""}
   </div>
   <button class="btn pri" id="completarAnt" style="width:100%;margin-bottom:6px">✎ Completar los datos de entrada del lote</button>
@@ -1477,7 +1479,7 @@ function bindView(){
     const l=state.lotes[view.id];
     if(l.anterior){ $("#editAnt").onclick=()=>{ draft={loteInterno:l.loteInterno,fechaEntrada:l.fechaEntrada||"",obs:l.obs||""}; go({name:"antForm",id:l.id}); };
       $("#completarAnt").onclick=()=>{ draft=Object.assign({proveedor:"",loteOrigen:"",albaran:"",dac:"",nPiezas:null,pesoTotal:null,loteSal:"",prodConformes:"",docRevisada:"",cumpleEspec:"",aptoExport:"",destinoNoApto:"",responsable:RESP_DEF,hallazgos:""},
-          JSON.parse(JSON.stringify(l)),{fechaEntrada:l.fechaEntrada||today(),hallazgos:l.obs||"",convertir:true}); go({name:"loteForm",id:l.id}); }; }
+          JSON.parse(JSON.stringify(l)),{fechaEntrada:l.fechaEntrada||today(),hallazgos:/^Alta desde listado/.test(l.obs||"")?"":(l.obs||""),convertir:true}); go({name:"loteForm",id:l.id}); }; }
     else {
     const edit=()=>{ draft=JSON.parse(JSON.stringify(l)); go({name:"loteForm",id:l.id}); };
     $("#editLote").onclick=edit; $("#editVal").onclick=()=>{ edit(); setTimeout(()=>{ const h=document.querySelectorAll("h2")[0]; h&&h.scrollIntoView(); },30); };
@@ -1863,7 +1865,7 @@ function desdeServidor(datos){
     l.testigos.push({tid,n:sv(r["Nº testigo"]),fecha:sv(r["Fecha"]),pieza:sv(r["Nº pieza"]),tipo:sv(r["Tipo"]),peso:nv(r["Peso (kg)"]),clas:sv(r["Clasificación"]),temp:nv(r["Tª (ºC)"]),ph:nv(r["pH"]),
       grasa:nv(r["Grasa"]),etg:sv(r["ETG"]),obs:sv(r["Observaciones"])}); });
   objetos(datos["Lotes anteriores"]).forEach(r=>{ const id=sv(r["ID app"]); if(!id||lotes[id]) return;
-    lotes[id]={id,anterior:true,loteInterno:sv(r["Lote interno"]),fechaEntrada:sv(r["Fecha entrada"]),obs:sv(r["Observaciones"]),testigos:[]}; });
+    lotes[id]={id,anterior:true,loteInterno:sv(r["Lote interno"]),fechaEntrada:sv(r["Fecha entrada"]),proveedor:sv(r["Proveedor"]),nPiezas:nv(r["Nº piezas lote"]),pesoTotal:nv(r["Peso total lote (kg)"]),obs:sv(r["Observaciones"]),testigos:[]}; });
   Object.values(lotes).forEach(l=>{ l.tallas={}; l.movs=[]; });
   objetos(datos.Tallas).forEach(r=>{ const l=lotes[sv(r["ID lote"])], t=sv(r["Talla"]); if(!l||!TALLAS.includes(t)) return;
     l.tallas[mkKey(sv(r["Tipo"]),t)]={n:nv(r["Nº piezas"])||0,diasSal:nv(r["Días de sal"])}; });
@@ -1900,7 +1902,7 @@ async function sync(manual){
     const put=[], upd=[], del=[], sentL={}, sentT={};
     for(const id of Object.keys(state.pend)){ const l=state.lotes[id]; sentL[id]=l.updatedAt;
       if(l.deleted){ del.push({t:"Lotes",col:"ID app",val:id},{t:"Lotes anteriores",col:"ID app",val:id},{t:"Testigos",col:"ID lote app",val:id},{t:"Tallas",col:"ID lote",val:id},{t:"Movimientos",col:"ID lote",val:id}); continue; }
-      if(l.anterior) put.push({t:"Lotes anteriores",fila:{"Lote interno":l.loteInterno,"Fecha entrada":dmy(l.fechaEntrada),"Observaciones":l.obs||"","ID app":l.id}});
+      if(l.anterior) put.push({t:"Lotes anteriores",fila:{"Lote interno":l.loteInterno,"Fecha entrada":dmy(l.fechaEntrada),"Proveedor":l.proveedor||"","Nº piezas lote":l.nPiezas??"","Peso total lote (kg)":l.pesoTotal??"","Observaciones":l.obs||"","ID app":l.id}});
       else put.push({t:"Lotes",fila:loteFila(l)});
       (l.testigos||[]).forEach(t=>put.push({t:"Testigos",fila:testFila(l,t)}));
       upd.push({t:"Testigos",col:"ID lote app",val:id,set:{"Lote interno":l.loteInterno}});
