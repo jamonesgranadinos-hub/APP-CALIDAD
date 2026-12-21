@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.26 · 15/12/2026";
+const APP_VERSION = "3.27 · 21/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -219,15 +219,15 @@ const TABLAS = {
   Temperaturas:{ cab:["Fecha","Sala","Tª (ºC)","HR (%)","Horas funcionamiento","Estado","Incidencia","Hora registro","ID app","Orden"], k:"ID app", ocultas:["ID app","Orden"], orden:[["Fecha",1],["Orden",1]],
     fmt:{"Fecha":"dd/mm/yyyy","Sala":"@","Tª (ºC)":"0.0","HR (%)":"0.0","Horas funcionamiento":"0.0","Estado":"@","Incidencia":"@","Hora registro":"@"} }
 };
-TABLAS.Tallas={ cab:["Lote interno","Tipo","Talla","Nº piezas","Días de sal","Entrada en sal","Salida de sal prevista","Ubicación actual","Desde","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"],
-  orden:[["Lote interno",1],["Tipo",1],["Orden talla",1]], fmt:{"Lote interno":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Días de sal":"0","Entrada en sal":"dd/mm/yyyy","Salida de sal prevista":"dd/mm/yyyy","Ubicación actual":"@","Desde":"dd/mm/yyyy"} };
+TABLAS.Tallas={ cab:["Lote interno","Tipo","Talla","Nº piezas","Días de sal","Entrada en sal","Salida de sal prevista","Ubicación actual","Desde","ID app","ID lote","Salado previsto"], k:"ID app", ocultas:["ID app","ID lote"],
+  orden:[["Lote interno",1],["Tipo",1],["Orden talla",1]], fmt:{"Lote interno":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Días de sal":"0","Entrada en sal":"dd/mm/yyyy","Salida de sal prevista":"dd/mm/yyyy","Salado previsto":"dd/mm/yyyy","Ubicación actual":"@","Desde":"dd/mm/yyyy"} };
 TABLAS.Tallas.cab.push("Orden talla"); TABLAS.Tallas.ocultas.push("Orden talla");
 TABLAS.Movimientos={ cab:["Fecha","Lote interno","Tipo","Talla","Nº piezas","Desde","Hacia","Hora registro","ID app","ID mov","ID lote","Código hacia","TS"], k:"ID app",
   ocultas:["ID app","ID mov","ID lote","Código hacia","TS"], orden:[["Fecha",1],["TS",1],["Lote interno",1]],
   fmt:{"Fecha":"dd/mm/yyyy","Lote interno":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Desde":"@","Hacia":"@","Hora registro":"@","Código hacia":"@"} };
 function tallasFilas(l){ const u=ubicaciones(l); return tallasDe(l).map(t=>({"Lote interno":l.loteInterno,"Tipo":kTipo(t),"Talla":kTalla(t),"Nº piezas":l.tallas[t].n,"Días de sal":l.tallas[t].diasSal,
   "Entrada en sal":dmy(entradaSal(l,t)),"Salida de sal prevista":dmy(salidaSal(l,t,u[t])),"Ubicación actual":u[t]&&SALA[u[t].dest]?SALA[u[t].dest].n:"","Desde":u[t]?dmy(u[t].fecha):"",
-  "ID app":l.id+"_"+t,"ID lote":l.id,"Orden talla":TALLAS.indexOf(kTalla(t))+1})); }
+  "ID app":l.id+"_"+t,"ID lote":l.id,"Orden talla":TALLAS.indexOf(kTalla(t))+1,"Salado previsto":salPrevista(l,t,u[t])?dmy(salPrevista(l,t,u[t])):""})); }
 function movFilas(l){ const r=[]; (l.movs||[]).forEach(m=>m.tallas.forEach(t=>r.push({"Fecha":dmy(m.fecha),"Lote interno":l.loteInterno,"Tipo":kTipo(t),"Talla":kTalla(t),"Nº piezas":m.piezas&&m.piezas[t]!=null?m.piezas[t]:(l.tallas[t]?l.tallas[t].n:""),
   "Desde":m.desde&&m.desde[t]&&SALA[m.desde[t]]?SALA[m.desde[t]].n:"","Hacia":SALA[m.destino]?SALA[m.destino].n:m.destino,"Hora registro":m.ts?new Date(m.ts).toTimeString().slice(0,5):"",
   "ID app":m.mid+"_"+t,"ID mov":m.mid,"ID lote":l.id,"Código hacia":m.destino,"TS":m.ts||0}))); return r; }
@@ -281,6 +281,12 @@ function ubicaciones(l,hasta){ const r={}; movsOrden(l).forEach(m=>{ if(hasta&&m
 const salaCorta = c => SALA[c]?SALA[c].s:(c||"—");
 function salidaSal(l,t,u){ const d=l.tallas&&l.tallas[t]&&l.tallas[t].diasSal; return (u&&u.dest.startsWith("SAL")&&d) ? addDays(u.fecha,d) : ""; }
 function entradaSal(l,t){ let f=""; movsOrden(l).forEach(m=>{ if(m.tallas.includes(t)&&m.destino.startsWith("SAL")) f=m.fecha; }); return f; }
+// Tallas que todavía no han entrado en sal y tienen día previsto
+const salPrevista = (l,t,w) => { const x=l.tallas&&l.tallas[t]; return x&&x.salPrev&&!w ? x.salPrev : ""; };
+function avisosSalar(){ const lim=addDays(today(),1), g={};
+  lotesVivos().forEach(l=>{ const u=ubicaciones(l); tallasDe(l).forEach(t=>{ const f=salPrevista(l,t,u[t]); if(f&&f<=lim){ const k=l.id+"|"+f; (g[k]=g[k]||{l,f,tallas:[]}).tallas.push(t); } }); });
+  return Object.values(g).sort((a,b)=>a.f.localeCompare(b.f)); }
+const SAL_SALAS = SALAS.filter(x=>x.g==="Salazón");
 function avisosSal(){
   const lim=addDays(today(),1), g={};
   lotesVivos().forEach(l=>{ const u=ubicaciones(l); tallasDe(l).forEach(t=>{ const f=salidaSal(l,t,u[t]); if(f&&f<=lim){ const k=l.id+"|"+f+"|"+u[t].dest; (g[k]=g[k]||{l,f,sala:u[t].dest,tallas:[]}).tallas.push(t); } }); });
@@ -347,7 +353,7 @@ function ask(msg, yesTxt="Sí"){ return new Promise(res=>{ $("#mtext").textConte
 /* ============ Navegación ============ */
 let view = {name:"home"};
 function go(v){ if(view.name==="escanear"&&v.name!=="escanear") pararEscaner(); view = v; if(recargar && !isForm()){ location.reload(); return; } render(); window.scrollTo(0,0); }
-const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar"].includes(view.name);
+const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar","salDia"].includes(view.name);
 
 function render(){
   const app = $("#app");
@@ -362,6 +368,7 @@ function render(){
   else if(view.name==="inc") app.innerHTML = vInc();
   else if(view.name==="tallasForm") app.innerHTML = vTallasForm();
   else if(view.name==="mover") app.innerHTML = vMover();
+  else if(view.name==="salDia") app.innerHTML = vSalDia();
   else if(view.name==="ubic") app.innerHTML = vUbic();
   else if(view.name==="buscar") app.innerHTML = vBuscar();
   else if(view.name==="camara") app.innerHTML = vCamara();
@@ -384,6 +391,9 @@ function vHome(){
   return `${ac.length?`<h2 style="margin-top:0">🌡️ Post salado: subir Tª y bajar HR</h2>${ac.map(c=>{ const f=fAjuste(c), man=f>today();
     return `<button class="aviso ${man?"":"tarde"}" data-avcam="${c.sala}"><div style="flex:1"><b>${esc(salaCorta(c.sala))}</b><br>${man?"Empieza mañana":`Hasta el ${fmtD(fFinAdapt(c))}`} · llena desde el ${fmtD(c.fechaLlena).slice(0,5)}</div>
       <span class="tag ${man?"warn":"bad"}" style="font-size:17px">${man?"Mañana":`Día ${diaAdapt(c)} de ${DIAS_ADAPT}`}</span></button>`; }).join("")}`:""}
+  ${(()=>{ const as=avisosSalar(); return as.length?`<h2 style="margin-top:0">🧂 Tallas por salar</h2>${as.map(a=>{ const tarde=a.f<today(), hoy=a.f===today();
+    return `<button class="aviso ${tarde?"tarde":""}" data-avsalar="${a.l.id}" data-f="${a.f}"><div style="flex:1"><b>Lote ${esc(a.l.loteInterno)}</b> · pendiente de salar<br>${esc(listaK(a.tallas))}</div>
+      <span class="tag ${tarde?"bad":"warn"}" style="font-size:17px">${tarde?"Tocaba el "+fmtD(a.f):(hoy?"Salar hoy":"Salar mañana")}</span></button>`; }).join("")}`:""; })()}
   ${av.length?`<h2 style="margin-top:0">🧂 Salidas de sal</h2>${av.map(a=>{ const tarde=a.f<today(), hoy=a.f===today();
     return `<button class="aviso ${tarde?"tarde":""}" data-avlote="${a.l.id}"><div style="flex:1"><b>Lote ${esc(a.l.loteInterno)}</b> · ${esc(salaCorta(a.sala))}<br>${esc(listaK(a.tallas))}</div>
       <span class="tag ${tarde?"bad":"warn"}" style="font-size:17px">${tarde?"Tocaba el "+fmtD(a.f):(hoy?"Sale hoy":"Sale mañana")}</span></button>`; }).join("")}`:""}
@@ -748,7 +758,7 @@ function vTallasLote(l){
   const hist=movsOrden(l).reverse();
   const fila=t=>{ const x=l.tallas[t], w=u[t], f=salidaSal(l,t,w); const tarde=f&&f<today(), hoy=f===today();
     return `<tr><td><b>${kTalla(t)}</b> <span class="muted" style="font-size:15px">${TALLA_N[kTalla(t)]}</span></td><td class="num">${fmtN(x.n,0)}</td><td class="num">${x.diasSal!=null?x.diasSal:"—"}</td>
-      <td>${w?`<b>${esc(salaCorta(w.dest))}</b>`:'<span class="tag warn">Sin ubicar</span>'}</td><td>${w?fmtD(w.fecha):""}</td>
+      <td>${w?`<b>${esc(salaCorta(w.dest))}</b>`:(salPrevista(l,t,w)?`<span class="tag warn">Por salar</span>`:'<span class="tag warn">Sin ubicar</span>')}</td><td>${w?fmtD(w.fecha):(salPrevista(l,t,w)?`<span class="muted">el ${fmtD(salPrevista(l,t,w)).slice(0,5)}</span>`:"")}</td>
       <td>${f?`<span class="tag ${tarde?"bad":(hoy?"warn":"")}">${fmtD(f)}</span>`:""}</td></tr>`; };
   return `<h2>Tallas y ubicación</h2>
   <div class="tw"><table class="t"><thead><tr><th>Talla</th><th>Piezas</th><th>Días sal</th><th>Está en</th><th>Desde</th><th>Sale de sal</th></tr></thead><tbody>
@@ -757,6 +767,7 @@ function vTallasLote(l){
   <tr><td><b>Total</b></td><td class="num"><b>${fmtN(tot,0)}</b></td><td colspan="4">${l.nPiezas!=null&&l.nPiezas!==tot?`<span class="tag warn">El lote tiene ${fmtN(l.nPiezas,0)} piezas</span>`:""}</td></tr>
   </tbody></table></div>
   <div class="row" style="margin-top:12px"><button class="btn pri big grow" id="moverPiezas" style="width:auto">⇄ Mover piezas</button><button class="btn" id="editTallas">✎ Tallas</button></div>
+  ${ts.some(t=>!u[t]||u[t].dest.startsWith("SAL"))?`<button class="btn" id="salDiaBtn" style="width:100%;margin-top:10px">🧂 Día de entrada en sal por tallas</button>`:""}
   ${hist.length?`<h2>Historial de movimientos</h2><div class="card">${hist.map(m=>`<div class="hist" data-mov="${m.mid}"><b>${fmtD(m.fecha)}</b> · ${m.tallas.length===ts.length&&ts.every(t=>m.tallas.includes(t))?"Todo el lote":esc(listaK(m.tallas))} → <b>${esc(salaCorta(m.destino))}</b>
     <div class="muted" style="font-size:16px">${m.tallas.map(t=>`${esc(kLabel(t))}: ${m.desde&&m.desde[t]?esc(salaCorta(m.desde[t])):"—"} → ${esc(salaCorta(m.destino))}`).join(" · ")}</div></div>`).join("")}
     <p class="muted" style="font-size:15px;margin-bottom:0">Toca un movimiento para borrarlo si se apuntó por error.</p></div>`:""}`;
@@ -771,6 +782,32 @@ function vTallasForm(){
     <p class="muted" style="font-size:16px">Si el lote lleva varios tipos de jamón, pulsa «Añadir otro tipo» y apunta las tallas de cada uno. Los días de sal se pueden dejar en blanco y apuntarlos al meter las piezas en sal.</p>
   </form>
   <div class="bar"><div class="in2"><button class="btn pri big" id="tSave">Guardar tallas</button></div></div>`;
+}
+const salaSalLote = l => { const u=ubicaciones(l), s=tallasDe(l).map(t=>u[t]&&u[t].dest).find(d=>d&&d.startsWith("SAL")); return s||"SAL1"; };
+// Tallas que pueden cambiar de día de salado: las que están en salazón y las que aún no han entrado
+const tallasSalables = l => { const u=ubicaciones(l); return tallasDe(l).filter(t=>!u[t]||u[t].dest.startsWith("SAL")); };
+function vSalDia(){
+  const l=state.lotes[view.id], d=draft, u=ubicaciones(l), ts=tallasSalables(l), tipos=[...new Set(ts.map(kTipo))], conTipos=tipos.length>1||tipos[0];
+  const hoy=today(), man=addDays(hoy,1), pas=addDays(hoy,2), futuro=d.fecha>hoy;
+  const estado=t=>u[t]?`En sal desde ${fmtD(u[t].fecha).slice(0,5)}`:(salPrevista(l,t,u[t])?`Por salar el ${fmtD(salPrevista(l,t,u[t])).slice(0,5)}`:"Sin entrar en sal");
+  return `<button class="back" id="cancel">← Volver al lote</button>
+  <h1 style="margin-bottom:4px">Día de entrada en sal</h1><p class="muted" style="margin-top:0">Lote ${esc(l.loteInterno)} · elige las tallas y el día en que entran en sal</p>
+  <form id="f" autocomplete="off" novalidate><div class="card">
+    <label class="l">¿Qué tallas? <span class="req">*</span></label>
+    ${tipos.map(tp=>{ const ks=ts.filter(k=>kTipo(k)===tp);
+      return `${conTipos?`<div style="margin:12px 0 6px;font-weight:700;font-size:18px">${esc(tp||"Sin especificar")}</div>`:""}
+      <div class="tallas">${ks.map(t=>`<button type="button" data-st="${esc(t)}" class="${d.tallas.includes(t)?"on":""}"><b>${kTalla(t)}</b><span>${fmtN(l.tallas[t].n,0)} piezas</span><span>${estado(t)}</span></button>`).join("")}</div>`; }).join("")}
+    <div class="ferr" id="e_st"></div>
+    <label class="l" style="margin-top:18px">¿Qué día entran en sal? <span class="req">*</span></label>
+    <div class="dest">${[[hoy,"Hoy"],[man,"Mañana"],[pas,"Pasado mañana"]].map(([f,n])=>`<button type="button" data-sf="${f}" class="${d.fecha===f?"on":""}">${n}<br><span style="font-weight:500;font-size:15px">${fmtD(f).slice(0,5)}</span></button>`).join("")}</div>
+    <div class="f" style="margin-top:10px"><label class="l" for="sfecha">Otro día</label><input class="in" type="date" id="sfecha" value="${esc(d.fecha)}"></div>
+    ${futuro?`<p style="font-size:18px;margin:6px 0 0">Quedarán <b>pendientes de salar</b> hasta ese día. Ese día saldrá un aviso en el inicio para meterlas en sal.</p>`
+    :`<label class="l" style="margin-top:14px">Cámara de salazón</label>
+    <div class="dest">${SAL_SALAS.map(x=>`<button type="button" data-ss="${x.c}" class="${d.sala===x.c?"on":""}">${esc(x.s)}</button>`).join("")}</div>
+    ${d.tallas.length?`<div style="margin-top:14px"><label class="l">Días de sal de cada talla</label><div class="tgrid" style="grid-template-columns:minmax(70px,auto) 1fr">
+      ${d.tallas.slice().sort(kCmp).map(t=>`<div class="tl" style="font-size:20px;text-align:left">${kTalla(t)}${kTipo(t)?`<div class="th">${esc(kTipo(t))}</div>`:""}</div><input class="in" data-sds="${esc(t)}" inputmode="numeric" placeholder="días" value="${d.dias[t]!=null?d.dias[t]:""}">`).join("")}</div></div>`:""}`}
+  </div></form>
+  <div class="bar"><div class="in2"><button class="btn pri big" id="sSave">${futuro?"Dejar pendientes de salar":"Guardar entrada en sal"}</button></div></div>`;
 }
 function vMover(){
   const l=state.lotes[view.id], d=draft, ts=tallasDe(l), u=ubicaciones(l), grupos=[...new Set(DESTINOS.map(x=>x.g))], tipos=tiposDe(l), conTipos=tipos.length>1||tipos[0];
@@ -1500,6 +1537,7 @@ function bindView(){
     }
     const et=$("#editTallas"); if(et) et.onclick=()=>{ draft={grupos:gruposDesde(l)}; go({name:"tallasForm",id:l.id}); };
     const mp=$("#moverPiezas"); if(mp) mp.onclick=()=>{ draft={fecha:today(),tallas:[],destino:"",dias:{}}; go({name:"mover",id:l.id}); };
+    const sd=$("#salDiaBtn"); if(sd) sd.onclick=()=>{ draft={tallas:[],fecha:addDays(today(),1),sala:salaSalLote(l),dias:{}}; go({name:"salDia",id:l.id}); };
     app.querySelectorAll("[data-mov]").forEach(h=>h.onclick=async()=>{ const m=l.movs.find(x=>x.mid===h.dataset.mov); if(!m) return;
       if(await ask(`¿Borrar el movimiento del ${fmtD(m.fecha)} (${m.tallas.join(", ")} → ${salaCorta(m.destino)})?`,"Borrar")){
         const c=JSON.parse(JSON.stringify(l)); c.movs=c.movs.filter(x=>x.mid!==m.mid); c.delOps=(c.delOps||[]).concat([{t:"Movimientos",col:"ID mov",val:m.mid}]);
@@ -1544,7 +1582,10 @@ function bindView(){
     const del=$("#delLect"); if(del) del.onclick=async()=>{ if(await ask("¿Borrar la lectura de "+SALA[view.sala].s+" del "+fmtD(draft.fecha)+"?","Borrar")){ const l=Object.assign({},state.lect[draft.id],{deleted:true}); commitLect(l); toast("Lectura borrada"); go({name:"temp",fecha:draft.fecha}); } };
     setTimeout(()=>{ const el=$("#ltemp"); if(el&&!el.value&&document.activeElement===document.body) el.focus(); },50);
   }
-  if(view.name==="home"){ app.querySelectorAll("[data-avlote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.avlote}));
+  if(view.name==="home"){ app.querySelectorAll("[data-avsalar]").forEach(b=>b.onclick=()=>{ const l=state.lotes[b.dataset.avsalar], u=ubicaciones(l);
+      const ts=tallasDe(l).filter(t=>{ const f=salPrevista(l,t,u[t]); return f&&f<=b.dataset.f; });
+      draft={tallas:ts,fecha:today(),sala:salaSalLote(l),dias:Object.fromEntries(ts.map(t=>[t,l.tallas[t].diasSal]))}; go({name:"salDia",id:l.id}); });
+    app.querySelectorAll("[data-avlote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.avlote}));
     app.querySelectorAll("[data-avcam]").forEach(b=>b.onclick=()=>go({name:"camara",sala:b.dataset.avcam})); }
   if(view.name==="ubicSala") app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"ubicSala",sala:view.sala}}));
   if(view.name==="camara"){ const sala=view.sala, c=camActiva(sala);
@@ -1677,6 +1718,7 @@ function bindView(){
             if(m.desde&&ok in m.desde){ m.desde[nk]=m.desde[ok]; delete m.desde[ok]; } if(m.piezas&&ok in m.piezas){ m.piezas[nk]=m.piezas[ok]; delete m.piezas[ok]; }
             extra.push({t:"Movimientos",col:"ID app",val:m.mid+"_"+ok}); }); }); });
       const quitadas=tallasDe(c).filter(t=>!nt[t]);
+      Object.keys(nt).forEach(t=>{ if(c.tallas[t]&&c.tallas[t].salPrev) nt[t].salPrev=c.tallas[t].salPrev; });
       c.tallas=nt; c.delOps=(c.delOps||[]).concat(quitadas.map(t=>({t:"Tallas",col:"ID app",val:c.id+"_"+t})),extra);
       commit(c); toast("Tallas guardadas"); go({name:"lote",id:c.id}); };
   }
@@ -1705,6 +1747,37 @@ function bindView(){
       if(!resto){ if(c) commitCam(Object.assign({},c,{fechaVacia:draft.fecha})); toast(`${salaCorta(sala)} vaciada`); go({name:"camara",sala}); }
       else { toast(`${fmtN(nSel,0)} piezas → ${salaCorta(dest)}. Elige dónde va el resto`); draft={fecha:draft.fecha,destino:"",sel:vacItems(sala).map(y=>y.id)}; go({name:"vaciar",sala}); } };
   }
+  if(view.name==="salDia"){
+    $("#f").onsubmit=e=>e.preventDefault();
+    const l=state.lotes[view.id];
+    const keep=()=>{ const f=$("#sfecha").value; if(f) draft.fecha=f; app.querySelectorAll("[data-sds]").forEach(i=>{ const v=parseNum(i.value); draft.dias[i.dataset.sds]=Number.isNaN(v)?null:v; }); };
+    $("#cancel").onclick=()=>go({name:"lote",id:view.id});
+    app.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{ keep(); const t=b.dataset.st; draft.tallas=draft.tallas.includes(t)?draft.tallas.filter(x=>x!==t):draft.tallas.concat([t]); if(!(t in draft.dias)) draft.dias[t]=l.tallas[t].diasSal; render(); });
+    app.querySelectorAll("[data-sf]").forEach(b=>b.onclick=()=>{ keep(); draft.fecha=b.dataset.sf; render(); });
+    $("#sfecha").addEventListener("change",()=>{ keep(); render(); });
+    app.querySelectorAll("[data-ss]").forEach(b=>b.onclick=()=>{ keep(); draft.sala=b.dataset.ss; render(); });
+    $("#sSave").onclick=async()=>{ keep(); $("#e_st").textContent="";
+      const c=JSON.parse(JSON.stringify(l)), u=ubicaciones(c), sel=draft.tallas.filter(t=>c.tallas[t]).sort(kCmp), f=draft.fecha;
+      if(!sel.length){ $("#e_st").textContent="Elige las tallas"; toast("Elige las tallas"); return; }
+      if(!f){ toast("Elige el día"); return; }
+      const fuera=sel.filter(t=>u[t]&&!u[t].dest.startsWith("SAL"));
+      if(fuera.length){ toast("Alguna talla ya ha salido de sal"); return; }
+      // las tallas ya apuntadas en sal salen de su movimiento de entrada (el resto del movimiento no se toca)
+      const ops=[];
+      sel.forEach(t=>{ if(!u[t]) return; const m=movsOrden(c).filter(x=>x.tallas.includes(t)&&x.destino.startsWith("SAL")).pop(); if(!m) return;
+        const mm=c.movs.find(x=>x.mid===m.mid); mm.tallas=mm.tallas.filter(x=>x!==t); if(mm.desde) delete mm.desde[t]; if(mm.piezas) delete mm.piezas[t];
+        ops.push({t:"Movimientos",col:"ID app",val:m.mid+"_"+t}); });
+      c.movs=c.movs.filter(x=>x.tallas.length);
+      const yaEnSal=sel.filter(t=>u[t]);
+      if(f>today()){
+        if(yaEnSal.length&&!await ask(`${listaK(yaEnSal)} ya ${yaEnSal.length>1?"estaban":"estaba"} apuntada${yaEnSal.length>1?"s":""} en sal. ¿Quitarla${yaEnSal.length>1?"s":""} de la sal y dejarla${yaEnSal.length>1?"s":""} pendiente${yaEnSal.length>1?"s":""} para el ${fmtD(f)}?`,"Sí")) return;
+        sel.forEach(t=>{ c.tallas[t].salPrev=f; });
+        c.delOps=(c.delOps||[]).concat(ops); commit(c); toast(`${listaK(sel)}: se salan el ${fmtD(f).slice(0,5)}`); go({name:"lote",id:c.id}); return; }
+      const m={mid:uid(),fecha:f,ts:Date.now(),destino:draft.sala||"SAL1",tallas:sel,desde:{},piezas:{}};
+      sel.forEach(t=>{ m.desde[t]=""; m.piezas[t]=c.tallas[t].n; delete c.tallas[t].salPrev; if(draft.dias[t]!=null) c.tallas[t].diasSal=draft.dias[t]; });
+      c.movs=c.movs.concat([m]); c.delOps=(c.delOps||[]).concat(ops); commit(c);
+      toast(`${listaK(sel)} → ${salaCorta(m.destino)} el ${fmtD(f).slice(0,5)}`); go({name:"lote",id:c.id}); };
+  }
   if(view.name==="mover"){
     $("#f").onsubmit=e=>e.preventDefault();
     const l=state.lotes[view.id], ts=tallasDe(l);
@@ -1724,7 +1797,7 @@ function bindView(){
       if(bad){ toast("Revisa los campos marcados"); return; }
       const c=JSON.parse(JSON.stringify(l)), u=ubicaciones(c,draft.fecha), tl=draft.tallas.filter(t=>c.tallas[t]).sort(kCmp);
       const m={mid:uid(),fecha:draft.fecha,ts:Date.now(),destino:draft.destino,tallas:tl,desde:{},piezas:{}};
-      tl.forEach(t=>{ m.desde[t]=u[t]?u[t].dest:""; m.piezas[t]=c.tallas[t].n; if(draft.destino.startsWith("SAL")&&draft.dias[t]!=null) c.tallas[t].diasSal=draft.dias[t]; });
+      tl.forEach(t=>{ m.desde[t]=u[t]?u[t].dest:""; m.piezas[t]=c.tallas[t].n; delete c.tallas[t].salPrev; if(draft.destino.startsWith("SAL")&&draft.dias[t]!=null) c.tallas[t].diasSal=draft.dias[t]; });
       c.movs=(c.movs||[]).concat([m]); commit(c); toast(`${tl.length===ts.length?"Lote":listaK(tl)} → ${salaCorta(draft.destino)}`); go({name:"lote",id:c.id}); };
   }
   if(view.name==="mant"){
@@ -1891,7 +1964,7 @@ function desdeServidor(datos){
     lotes[id]={id,anterior:true,loteInterno:sv(r["Lote interno"]),fechaEntrada:sv(r["Fecha entrada"]),proveedor:sv(r["Proveedor"]),nPiezas:nv(r["Nº piezas lote"]),pesoTotal:nv(r["Peso total lote (kg)"]),obs:sv(r["Observaciones"]),testigos:[]}; });
   Object.values(lotes).forEach(l=>{ l.tallas={}; l.movs=[]; });
   objetos(datos.Tallas).forEach(r=>{ const l=lotes[sv(r["ID lote"])], t=sv(r["Talla"]); if(!l||!TALLAS.includes(t)) return;
-    l.tallas[mkKey(sv(r["Tipo"]),t)]={n:nv(r["Nº piezas"])||0,diasSal:nv(r["Días de sal"])}; });
+    l.tallas[mkKey(sv(r["Tipo"]),t)]=Object.assign({n:nv(r["Nº piezas"])||0,diasSal:nv(r["Días de sal"])},sv(r["Salado previsto"])?{salPrev:sv(r["Salado previsto"])}:{}); });
   const mv={};
   objetos(datos.Movimientos).forEach(r=>{ const l=lotes[sv(r["ID lote"])], id=sv(r["ID mov"]), t=mkKey(sv(r["Tipo"]),sv(r["Talla"])); if(!l||!id) return;
     const dsd=SALAS.find(x=>x.n===sv(r["Desde"]));
