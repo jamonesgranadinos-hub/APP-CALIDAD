@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.28 · 21/12/2026";
+const APP_VERSION = "3.29 · 21/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -235,6 +235,8 @@ TABLAS["Lotes anteriores"]={ cab:["Lote interno","Fecha entrada","Proveedor","N�
   fmt:{"Lote interno":"@","Fecha entrada":"dd/mm/yyyy","Proveedor":"@","Nº piezas lote":"#,##0","Peso total lote (kg)":"#,##0.00","Observaciones":"@"} };
 TABLAS.Manteca={ cab:["Fecha","Lote","Tipo","Talla","Nº piezas","Hora registro","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"], orden:[["Fecha",1],["Hora registro",1]],
   fmt:{"Fecha":"dd/mm/yyyy","Lote":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Hora registro":"@"} };
+TABLAS.Salidas={ cab:["Fecha","Lote","Tipo","Talla","Nº piezas","Motivo","Origen","Hora registro","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"], orden:[["Fecha",1],["Hora registro",1]],
+  fmt:{"Fecha":"dd/mm/yyyy","Lote":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Motivo":"@","Origen":"@","Hora registro":"@"} };
 const mantFila = x => ({"Fecha":dmy(x.fecha),"Lote":x.lote,"Tipo":x.tipo||"","Talla":x.talla,"Nº piezas":x.piezas,"Hora registro":x.hora,"ID app":x.id,"ID lote":x.loteId||""});
 TABLAS.Inventario={ cab:["Inventario","Fecha recuento","Sala","Lote","Tipo","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Hora registro","ID app","Orden sala","Orden talla"], k:"ID app",
   ocultas:["ID app","Orden sala","Orden talla"], orden:[["Inventario",1],["Orden sala",1],["Lote",1],["Tipo",1],["Orden talla",1]],
@@ -297,7 +299,7 @@ function avisosSal(){
 const TIPOS_INC = ["Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
 
 /* ============ Estado y almacenamiento local ============ */
-let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:""};
+let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
 let lsOk = true;
 try{ const raw = localStorage.getItem(LSKEY); if(raw){ const s = JSON.parse(raw); state = Object.assign(state, s); } }catch(e){ lsOk = false; }
 Object.values(state.lotes).forEach(l=>(l.testigos||[]).forEach(t=>{ if(!t.tid) t.tid=Date.now().toString(36)+Math.random().toString(36).slice(2,8); }));
@@ -413,7 +415,7 @@ function vHome(){
     <button class="tile on" data-go="inv"><span class="ic">🔒</span><span class="tt">Inventario</span><span class="ds">Recuento de jamones por bodega y estufaje · solo administrador</span>${adminSesion()?'<span class="tag ok">Sesión abierta</span>':""}</button>
     <button class="tile on" data-go="ubic"><span class="ic">📍</span><span class="tt">Ubicación de lotes</span><span class="ds">Qué lotes y tallas hay en cada sala</span></button>
     ${(()=>{ const m=mantDia(today()), p=m.reduce((a,x)=>a+(x.piezas||0),0);
-      return `<button class="tile on" data-go="mant"><span class="ic">🧈</span><span class="tt">Manteca</span><span class="ds">Registro diario de piezas enmantecadas</span>
+      return `<button class="tile on" data-go="mant"><span class="ic">🧈</span><span class="tt">Manteca</span><span class="ds">Consulta de la manteca apuntada en el Panel de producción</span>
       <span class="tag ${p?"ok":""}">Hoy: ${fmtN(p,0)} piezas</span></button>`; })()}
     ${(()=>{ const n=incDia(today()).length; return `<button class="tile on" data-go="inc"><span class="ic">⚠️</span><span class="tt">Incidencias</span><span class="ds">Avisos por sala con foto y nota</span>
       <span class="tag ${n?"bad":"ok"}">${n?`Hoy: ${n} incidencia${n>1?"s":""}`:"Hoy: ninguna"}</span></button>`; })()}
@@ -497,13 +499,12 @@ function vMant(){
   const porLote={}; ls.forEach(x=>{ (porLote[x.lote]=porLote[x.lote]||[]).push(x); });
   return `<button class="back" data-go="home">← Inicio</button>
   <h1>Manteca</h1>
-  <button class="btn pri big" id="nuevaMant" style="margin-bottom:18px">＋ Apuntar manteca</button>
+  <div class="card" style="margin-bottom:18px"><b>La manteca se apunta en el Panel de producción</b> («Parte de manteca»). Aquí se consulta qué lotes y tallas la han recibido cada día.</div>
   <div class="daynav"><button id="dPrev" aria-label="Día anterior">‹</button><div class="d"><b>${fmtD(f)}</b><span class="muted">${diaTxt(f)}</span></div><button id="dNext" aria-label="Día siguiente" ${f>=today()?"disabled":""}>›</button></div>
   ${ls.length?`<div class="row" style="margin-bottom:12px"><b style="font-size:22px">Total del día: ${fmtN(tot,0)} piezas</b></div>
   <div class="list">${Object.keys(porLote).map(lt=>`<div class="card"><div class="li" style="font-size:22px;font-weight:700;margin-bottom:6px">Lote ${esc(lt)}</div>
-    ${porLote[lt].map(x=>`<button class="hist" data-mant="${esc(x.id)}" style="display:block;width:100%;text-align:left;background:none;border-top:0;border-right:0;border-bottom:0;font:inherit;color:inherit">
-      <b>Talla ${esc(x.talla)}</b> · ${fmtN(x.piezas,0)} piezas <span class="muted" style="font-size:16px">· ${esc(x.hora||"")}</span>${state.pendM[x.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</button>`).join("")}</div>`).join("")}</div>
-  <p class="muted" style="font-size:16px">Toca un registro para corregirlo o borrarlo.</p>`
+    ${porLote[lt].map(x=>`<div class="hist" style="cursor:default">
+      ${x.tipo?`<span class="muted">${esc(x.tipo)}</span> · `:""}<b>Talla ${esc(x.talla)}</b> · ${fmtN(x.piezas,0)} piezas <span class="muted" style="font-size:16px">· ${esc(x.hora||"")}</span>${state.pendM[x.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</div>`).join("")}</div>`).join("")}</div>`
   : `<div class="empty">Sin manteca registrada este día.</div>`}`;
 }
 function vMantForm(){
@@ -709,7 +710,7 @@ function vLote(){
     ${ts.map(t=>`<tr class="click" data-test="${esc(t.tid)}"><td><b>${esc(t.n)}</b></td><td>${esc(t.pieza)}</td><td>${esc(t.tipo)}</td><td class="num">${fmtN(t.peso,2)}</td><td><b>${esc(t.clas||"")}</b></td><td class="num">${fmtN(t.temp,1)}</td><td class="num">${fmtN(t.ph,2)}</td><td class="num">${t.grasa!=null?fmtN(t.grasa,t.grasa%1?1:0):""}</td><td>${t.etg?`<span class="tag ${t.etg==="SI"?"ok":"bad"}">${t.etg}</span>`:""}</td></tr>`).join("")}
   </tbody></table></div><p class="muted" style="font-size:16px">Toca un testigo para corregirlo.</p>`:`<div class="empty">Sin testigos todavía.</div>`}
   ${(()=>{ const ms=Object.values(state.mant).filter(x=>!x.deleted&&(x.loteId===l.id||normLI(x.lote)===normLI(l.loteInterno))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
-    return ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:""; })()}
+    return (ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:"")+htmlSalidas(l); })()}
   <h2>Valoración final</h2>
   <div class="card">
     ${YN.map(([k,q])=>`<div class="yn"><div class="q">${q}</div><div>${l[k]?`<span class="tag ${l[k]==="SI"?"ok":"bad"}" style="font-size:20px">${l[k]}</span>`:'<span class="tag warn">Pendiente</span>'}</div></div>`).join("")}
@@ -851,7 +852,8 @@ function vLoteAnt(l){
   <button class="btn pri" id="completarAnt" style="width:100%;margin-bottom:6px">✎ Completar los datos de entrada del lote</button>
   <p class="muted" style="font-size:16px;margin-top:4px">Proveedor, albarán, nº de piezas, peso, sal, validación y testigos. El lote pasará a la lista de Lotes como uno normal y conserva sus tallas y ubicación.</p>
   ${vTallasLote(l)}
-  ${ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:""}`;
+  ${ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:""}
+  ${htmlSalidas(l)}`;
 }
 function vAntForm(){
   const d=draft, isNew=!view.id, grupos=[...new Set(DESTINOS.map(x=>x.g))];
@@ -906,6 +908,29 @@ function ubicLoteHTML(l){
     return `<div class="hist" style="border-left-color:${c==="_"?"var(--warn)":"var(--ok)"};cursor:default">
       <b style="font-size:21px">📍 ${c==="_"?"Sin ubicar":esc(SALA[c].n)}</b> <span class="muted">· ${fmtN(tot,0)} piezas${desde.length?` · desde ${desde.map(fmtD).join(", ")}`:""}</span>
       <div style="font-size:18px;margin-top:2px">${Object.keys(g).map(tp=>(tp?`<span class="muted">${esc(tp)}:</span> `:"")+g[tp].join(" · ")).join("<br>")}</div></div>`; }).join("");
+}
+/* ---------- Salidas desde el Panel de producción (deshuesado y bajas) ---------- */
+const salidasLote = l => (state.sal||[]).filter(x=>(x.loteId&&x.loteId===l.id)||normLI(x.lote)===normLI(l.loteInterno)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+// Resta las salidas de las existencias: primero de lo contado en bodega/estufaje (solo salidas desde la fecha de ese recuento),
+// después de lo que la app conoce por Ubicación de lotes. Nunca baja de 0; lo que sobra se devuelve en «.resto».
+function aplicarSalidas(ls){
+  const out=ls.map(x=>Object.assign({},x)), resto={}, grupos={};
+  (state.sal||[]).forEach(s=>{ const k=normLI(s.lote)+"|"+(s.tipo||"")+"|"+s.talla; (grupos[k]=grupos[k]||[]).push(s); });
+  Object.keys(grupos).forEach(k=>{
+    const ys=out.filter(x=>normLI(x.lote)+"|"+(x.tipo||"")+"|"+x.talla===k).sort((a,b)=>(a.auto?1:0)-(b.auto?1:0));
+    grupos[k].forEach(s=>{ let q=s.piezas;
+      // anterior a todos los recuentos de ese lote y talla (y sin nada en la app): el recuento ya la tiene en cuenta
+      if(ys.length&&ys.every(y=>!y.auto&&y.fecha&&s.fecha<y.fecha)) return;
+      for(const y of ys){ if(q<=0) break; if(!y.auto&&y.fecha&&s.fecha<y.fecha) continue; const d=Math.min(q,y.piezas||0); y.piezas=(y.piezas||0)-d; y.salidas=(y.salidas||0)+d; q-=d; }
+      if(q>0) resto[k]=(resto[k]||0)+q; }); });
+  out.resto=resto; return out;
+}
+function htmlSalidas(l){
+  const ss=salidasLote(l); if(!ss.length) return "";
+  const tot={}; ss.forEach(x=>{ const k=mkKey(x.tipo,x.talla); tot[k]=(tot[k]||0)+x.piezas; });
+  const quedan=tallasDe(l).filter(k=>tot[k]).map(k=>`${kTipo(k)?esc(kTipo(k))+" ":""}<b>${esc(kTalla(k))}</b>: ${fmtN(Math.max(0,l.tallas[k].n-tot[k]),0)}`);
+  return `<h2>Salidas (Panel de producción)</h2><div class="card">${ss.map(x=>`<div class="hist" style="cursor:default"><b>${fmtD(x.fecha)}</b> · ${esc(x.motivo)} · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}
+    ${quedan.length?`<p style="margin:10px 0 0;font-size:18px">Quedan (piezas de la ficha menos salidas): ${quedan.join(" · ")}</p>`:""}</div>`;
 }
 /* ---------- Inventario (solo administrador) ---------- */
 const INV_SALAS = SALAS.filter(x=>x.g==="Bodegas"||x.g==="Estufajes");
@@ -987,7 +1012,8 @@ function vInvNuevo(){
   <div class="bar"><div class="in2"><button class="btn pri big" id="nInvOk">Empezar inventario</button></div></div>`;
 }
 function vInv(){
-  const inv=invActual(), man=invLineas(inv), auto=lineasAuto(), todo=man.concat(auto), tot=sumar(todo), dob=dobles(auto), lotes={};
+  const inv=invActual(), man=invLineas(inv), auto=lineasAuto(), todo=aplicarSalidas(man.concat(auto)), tot=sumar(todo), dob=dobles(auto), lotes={};
+  const nSal=todo.reduce((a,x)=>a+(x.salidas||0),0), nResto=Object.values(todo.resto).reduce((a,b)=>a+b,0);
   todo.forEach(x=>{ const k=normLI(x.lote); (lotes[k]=lotes[k]||[]).push(x); });
   const porFase=FASES.map(f=>({f,t:sumar(todo.filter(x=>faseDe(x)===f))})).filter(o=>o.t.p||!["Sin ubicar",PEND].includes(o.f));
   const tileAuto=x=>{ const t=sumar(auto.filter(y=>y.sala===x.c)); return `<button class="sala ${t.p?"done":""}" data-iauto="${x.c}"><span class="sn">${esc(x.s)}</span>${t.p?`<span class="sv">${fmtN(t.p,0)} piezas</span>`:""}<span class="ss" style="color:${t.p?"var(--ok)":"var(--muted)"}">${t.p?"Según la app":"Vacía en la app"}</span></button>`; };
@@ -1004,6 +1030,7 @@ function vInv(){
   <div class="card" style="padding:0;overflow:hidden"><table class="t" style="width:100%"><thead><tr><th>Fase</th><th>Piezas</th><th>Kg</th></tr></thead><tbody>
     ${porFase.map(o=>`<tr><td><b>${o.f}</b><br><span class="muted" style="font-size:14px">${o.f===PEND?"En Ubicación de lotes, sin contar":(FASES_AUTO.includes(o.f)||o.f==="Sin ubicar"?"De la app":"Contado")}</span></td><td class="num">${fmtN(o.t.p,0)}</td><td class="num">${o.t.p?fmtN(o.t.k,0):"—"}${o.t.sinPeso?`<br><span class="tag warn" style="font-size:13px">${fmtN(o.t.sinPeso,0)} sin peso</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>
+  ${nSal||nResto?`<div class="card"><b>Salidas por deshuesado y bajas (Panel de producción)</b><br>${fmtN(nSal,0)} piezas ya restadas del total disponible.${nResto?`<br><span style="color:var(--bad)">⚠ ${fmtN(nResto,0)} piezas de salidas no tenían existencias en ese lote, tipo y talla: revisa el recuento.</span>`:""}</div>`:""}
   ${nDob?`<div class="card" style="border-color:var(--bad);background:var(--bad-bg,#fdecee)"><b>⚠ Posible doble conteo</b><br>${Object.keys(dob).map(k=>`Lote ${esc(k)}: contado en bodega/estufaje y en la app sigue en ${dob[k].map(salaCorta).join(", ")}`).join("<br>")}<p class="muted" style="margin:8px 0 0;font-size:16px">Si ya salió de ahí, corrige su ubicación en la APP CALIDAD (toca la cámara de abajo y el lote).</p></div>`:""}
   <h2>Salazón y post salado <span class="muted" style="font-size:17px;font-weight:500">· automático</span></h2>
   <div class="salas">${AUTO_SALAS.map(tileAuto).join("")}</div>
@@ -1157,7 +1184,7 @@ function xlsxHojas(hojas){
 }
 function excelInventario(){
   const inv=invActual(), ordF=x=>FASES.indexOf(faseDe(x)), ordS=x=>x.sala&&SALA[x.sala]?SALA[x.sala].o:99;
-  const ls=invLineas(inv).concat(lineasAuto()).sort((a,b)=>ordF(a)-ordF(b)||ordS(a)-ordS(b)||normLI(a.lote).localeCompare(normLI(b.lote))||(a.tipo||"").localeCompare(b.tipo||"")||TALLAS.indexOf(a.talla)-TALLAS.indexOf(b.talla));
+  const ls=aplicarSalidas(invLineas(inv).concat(lineasAuto())).sort((a,b)=>ordF(a)-ordF(b)||ordS(a)-ordS(b)||normLI(a.lote).localeCompare(normLI(b.lote))||(a.tipo||"").localeCompare(b.tipo||"")||TALLAS.indexOf(a.talla)-TALLAS.indexOf(b.talla));
   if(!ls.length){ toast("No hay existencias que exportar"); return; }
   const r2=v=>Math.round(v*100)/100;
   const agr=f=>{ const g=new Map(); ls.forEach(x=>{ const k=f(x); const o=g.get(k)||{p:0,k:0,sp:0}; o.p+=x.piezas||0; const kk=kgLinea(x); if(kk==null) o.sp+=x.piezas||0; else o.k+=kk; g.set(k,o); }); return g; };
@@ -1166,9 +1193,9 @@ function excelInventario(){
     return {nombre,cols:cols.concat(["Nº piezas","Kg","Piezas sin peso medio"]),anchos:anchos.concat([12,15,20]),
       filas:ks.map(k=>k.split("|").map(v=>["s",v]).concat([["n",g.get(k).p,7],["n",r2(g.get(k).k),4],["n",g.get(k).sp||null,7]])).concat([totRow(cols.length-1)])}; };
   const nomSala=x=>x.sala&&SALA[x.sala]?SALA[x.sala].n:(x.salaNombre||"Sin ubicar");
-  const det={nombre:"Detalle",cols:["Fase","Sala","Lote","Tipo de producto","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Origen del dato","Fecha recuento"],anchos:[13,26,12,40,13,8,13,11,15,13,30,14],
+  const det={nombre:"Detalle",cols:["Fase","Sala","Lote","Tipo de producto","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Origen del dato","Fecha recuento","Salidas restadas"],anchos:[13,26,12,40,13,8,13,11,15,13,30,14,16],
     filas:ls.map(x=>[["s",faseDe(x)],["s",nomSala(x)],["s",x.lote],["s",x.tipo||"Sin especificar"],["s",x.talla],["n",x.palets,7],["n",x.sueltas,7],["n",x.piezas,7],["n",x.pesoMedio,3],["n",kgLinea(x),4],
-      ["s",x.auto?((x.fase===PEND?"Ubicación de lotes, sin contar":"APP CALIDAD")+(x.pesoMedio!=null?" (peso medio de entrada)":"")):"Recuento"],x.auto?["s",""]:["d",x.fecha]])};
+      ["s",x.auto?((x.fase===PEND?"Ubicación de lotes, sin contar":"APP CALIDAD")+(x.pesoMedio!=null?" (peso medio de entrada)":"")):"Recuento"],x.auto?["s",""]:["d",x.fecha],["n",x.salidas||null,7]])};
   const hojas=[
     resumen("Por fase",["Fase"],[16],x=>faseDe(x),(a,b)=>FASES.indexOf(a)-FASES.indexOf(b)),
     resumen("Por tipo de producto",["Tipo de producto"],[46],x=>x.tipo||"Sin especificar"),
@@ -1876,7 +1903,7 @@ function bindView(){
     const f=view.fecha||today();
     $("#dPrev").onclick=()=>go({name:"mant",fecha:addDays(f,-1)});
     $("#dNext").onclick=()=>{ if(f<today()) go({name:"mant",fecha:addDays(f,1)}); };
-    $("#nuevaMant").onclick=()=>{ draft={id:uid(),fecha:f,lote:"",talla:"",piezas:null}; go({name:"mantForm"}); };
+    if($("#nuevaMant")) $("#nuevaMant").onclick=()=>{ draft={id:uid(),fecha:f,lote:"",talla:"",piezas:null}; go({name:"mantForm"}); };
     app.querySelectorAll("[data-mant]").forEach(b=>b.onclick=()=>{ draft=Object.assign({},state.mant[b.dataset.mant]); go({name:"mantForm"}); });
   }
   if(view.name==="mantForm"){
@@ -2061,7 +2088,9 @@ function desdeServidor(datos){
   const ACC_TXT={"Cambio de correas":"Cambio","Apretadas":"Apretado","Comprobadas":"Comprobación"};
   const cors = datos.Correas ? objetos(datos.Correas).map(r=>{ const id=sv(r["ID app"]); if(!id) return null; const sc=SALAS.find(x=>x.n===sv(r["Cámara"]));
     return sc&&{id,sala:sc.c,salaNombre:sc.n,ordenSala:sc.o,fecha:sv(r["Fecha"]),accion:ACC_TXT[sv(r["Acción"])]||sv(r["Acción"]),nombre:sv(r["Nombre"]),obs:sv(r["Observaciones"])}; }).filter(Boolean) : null;
-  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors};
+  // Salidas de existencias (deshuesado y bajas) que escribe el Panel de producción; aquí solo se leen
+  const sal = datos.Salidas ? objetos(datos.Salidas).map(r=>({fecha:sv(r["Fecha"]),lote:sv(r["Lote"]),loteId:sv(r["ID lote"]),tipo:sv(r["Tipo"]),talla:sv(r["Talla"]),piezas:nv(r["Nº piezas"])||0,motivo:sv(r["Motivo"])})).filter(x=>x.lote&&x.piezas>0) : null;
+  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors, sal};
 }
 async function sync(manual){
   if(!cfg||syncing){ updateSync(); return; }
@@ -2118,7 +2147,7 @@ async function sync(manual){
         if(data){ archivos.push({id,nombre:"INC_"+x.fecha+"_"+x.sala+"_"+id+".jpg",tipo:"image/jpeg",datos:String(data).split(",")[1]}); foto="archivo:"+id; } }
       put.push({t:"Incidencias",fila:incFila(x,foto)}); }
     const res = await call("POST",{action:"sync",tablas:TABLAS,put,upd,del,archivos,
-      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
+      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"Salidas"},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
     if(!(res.v>=3) || (archivos.length && !(res.v>=4))) throw new Error("version");
     for(const a of archivos){ const u=res.archivos&&res.archivos[a.id]; if(u && state.inc[a.id]){ state.inc[a.id].fotoUrl=u; await fotosDB.del(a.id); } }
     for(const id in sentI) if(state.inc[id] && state.inc[id].updatedAt===sentI[id]) delete state.pendI[id];
@@ -2133,6 +2162,7 @@ async function sync(manual){
     mergeServer(d.lotes, d.lects, d.incs, d.mants);
     if(d.admin&&!state.pendCfg) state.cfgAdmin=d.admin;
     if(d.inv) mergeInv(d.inv);
+    if(d.sal) state.sal=d.sal;
     if(d.cams) mergeCam(d.cams);
     if(d.cors) mergeCor(d.cors);
     state.lastSync=Date.now(); net="ok"; persist();
