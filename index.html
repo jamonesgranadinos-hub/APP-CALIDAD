@@ -209,7 +209,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.27 · 21/12/2026";
+const APP_VERSION = "3.28 · 21/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -239,6 +239,8 @@ const mantFila = x => ({"Fecha":dmy(x.fecha),"Lote":x.lote,"Tipo":x.tipo||"","Ta
 TABLAS.Inventario={ cab:["Inventario","Fecha recuento","Sala","Lote","Tipo","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Hora registro","ID app","Orden sala","Orden talla"], k:"ID app",
   ocultas:["ID app","Orden sala","Orden talla"], orden:[["Inventario",1],["Orden sala",1],["Lote",1],["Tipo",1],["Orden talla",1]],
   fmt:{"Inventario":"@","Fecha recuento":"dd/mm/yyyy","Sala":"@","Lote":"@","Tipo":"@","Talla":"@","Palets":"0","Piezas sueltas":"0","Nº piezas":"#,##0","Peso medio (kg)":"0.00","Kg":"#,##0.00","Hora registro":"@"} };
+TABLAS.Correas={ cab:["Fecha","Cámara","Acción","Nombre","Observaciones","ID app","Orden sala"], k:"ID app", ocultas:["ID app","Orden sala"], orden:[["Fecha",-1],["Orden sala",1]],
+  fmt:{"Fecha":"dd/mm/yyyy","Cámara":"@","Acción":"@","Nombre":"@","Observaciones":"@"} };
 TABLAS["Cámaras llenas"]={ cab:["Sala","Fecha llena","Subir Tª y bajar HR desde","Fin adaptación","Fecha vaciada","Observaciones","ID app","Orden sala"], k:"ID app",
   ocultas:["ID app","Orden sala"], orden:[["Fecha llena",-1],["Orden sala",1]],
   fmt:{"Sala":"@","Fecha llena":"dd/mm/yyyy","Subir Tª y bajar HR desde":"dd/mm/yyyy","Fin adaptación":"dd/mm/yyyy","Fecha vaciada":"dd/mm/yyyy","Observaciones":"@"} };
@@ -295,7 +297,7 @@ function avisosSal(){
 const TIPOS_INC = ["Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
 
 /* ============ Estado y almacenamiento local ============ */
-let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:""};
+let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:""};
 let lsOk = true;
 try{ const raw = localStorage.getItem(LSKEY); if(raw){ const s = JSON.parse(raw); state = Object.assign(state, s); } }catch(e){ lsOk = false; }
 Object.values(state.lotes).forEach(l=>(l.testigos||[]).forEach(t=>{ if(!t.tid) t.tid=Date.now().toString(36)+Math.random().toString(36).slice(2,8); }));
@@ -310,7 +312,7 @@ const parseNum = v => { v=String(v==null?"":v).trim().replace(/\s/g,""); if(!v) 
 const fmtN = (n,d) => n==null||n===""||isNaN(n) ? "" : Number(n).toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d});
 const normLI = s => String(s||"").trim().toUpperCase();
 const lotesVivos = () => Object.values(state.lotes).filter(l=>!l.deleted).sort((a,b)=> (b.fechaEntrada||"").localeCompare(a.fechaEntrada||"") || (b.createdAt||0)-(a.createdAt||0));
-const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + (state.pendCfg?1:0);
+const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + Object.keys(state.pendR||{}).length + (state.pendCfg?1:0);
 const mantDia = f => Object.values(state.mant).filter(x=>!x.deleted&&x.fecha===f).sort((a,b)=>(a.ts||0)-(b.ts||0));
 const loteDeNombre = n => lotesVivos().find(l=>normLI(l.loteInterno)===normLI(n));
 function commitMant(x){ x.updatedAt=Date.now(); state.mant[x.id]=x; state.pendM[x.id]=true; persist(); updateSync(); sync(); }
@@ -353,7 +355,7 @@ function ask(msg, yesTxt="Sí"){ return new Promise(res=>{ $("#mtext").textConte
 /* ============ Navegación ============ */
 let view = {name:"home"};
 function go(v){ if(view.name==="escanear"&&v.name!=="escanear") pararEscaner(); view = v; if(recargar && !isForm()){ location.reload(); return; } render(); window.scrollTo(0,0); }
-const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar","salDia"].includes(view.name);
+const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar","salDia","correaForm"].includes(view.name);
 
 function render(){
   const app = $("#app");
@@ -373,6 +375,7 @@ function render(){
   else if(view.name==="buscar") app.innerHTML = vBuscar();
   else if(view.name==="camara") app.innerHTML = vCamara();
   else if(view.name==="ubicSala") app.innerHTML = vUbicSala();
+  else if(view.name==="correaForm") app.innerHTML = vCorreaForm();
   else if(view.name==="vaciar") app.innerHTML = vVaciar();
   else if(view.name.startsWith("inv")) app.innerHTML = adminSesion()||view.name==="invLogin" ? ({inv:vInv,invSala:vInvSala,invForm:vInvForm,invAuto:vInvAuto,invLogin:vInvLogin,invClave:vInvClave,invNuevo:vInvNuevo}[view.name]||vInv)() : vInvLogin();
   else if(view.name==="escanear") app.innerHTML = vEscanear();
@@ -391,6 +394,9 @@ function vHome(){
   return `${ac.length?`<h2 style="margin-top:0">🌡️ Post salado: subir Tª y bajar HR</h2>${ac.map(c=>{ const f=fAjuste(c), man=f>today();
     return `<button class="aviso ${man?"":"tarde"}" data-avcam="${c.sala}"><div style="flex:1"><b>${esc(salaCorta(c.sala))}</b><br>${man?"Empieza mañana":`Hasta el ${fmtD(fFinAdapt(c))}`} · llena desde el ${fmtD(c.fechaLlena).slice(0,5)}</div>
       <span class="tag ${man?"warn":"bad"}" style="font-size:17px">${man?"Mañana":`Día ${diaAdapt(c)} de ${DIAS_ADAPT}`}</span></button>`; }).join("")}`:""}
+  ${(()=>{ const ar=avisosCorreas(); return ar.length?`<h2 style="margin-top:0">🔧 Correas</h2>${ar.map(a=>{ const tarde=a.f<today(), hoy=a.f===today();
+    return `<button class="aviso ${tarde?"tarde":""}" data-avcor="${a.sala}"><div style="flex:1"><b>${esc(salaCorta(a.sala))}</b> · ${a.tipo}<br>${esc(a.det)}</div>
+      <span class="tag ${tarde?"bad":"warn"}" style="font-size:17px">${tarde?"Tocaba el "+fmtD(a.f).slice(0,5):(hoy?"Hoy":"Mañana")}</span></button>`; }).join("")}`:""; })()}
   ${(()=>{ const as=avisosSalar(); return as.length?`<h2 style="margin-top:0">🧂 Tallas por salar</h2>${as.map(a=>{ const tarde=a.f<today(), hoy=a.f===today();
     return `<button class="aviso ${tarde?"tarde":""}" data-avsalar="${a.l.id}" data-f="${a.f}"><div style="flex:1"><b>Lote ${esc(a.l.loteInterno)}</b> · pendiente de salar<br>${esc(listaK(a.tallas))}</div>
       <span class="tag ${tarde?"bad":"warn"}" style="font-size:17px">${tarde?"Tocaba el "+fmtD(a.f):(hoy?"Salar hoy":"Salar mañana")}</span></button>`; }).join("")}`:""; })()}
@@ -1367,6 +1373,7 @@ function vCamara(){
   <h2>Lotes en esta cámara <span class="muted" style="font-size:18px;font-weight:500">· ${fmtN(nLot,0)} piezas</span></h2>
   ${listaLotesSala(mU)}
   ${!c&&nLot?`<button class="btn" id="cVacia" style="width:100%;margin-top:12px">VACIAR CÁMARA Y MOVER A:</button>`:""}
+  ${correasHTML(x.c)}
   ${h.length?`<h2>Ciclos anteriores</h2><div class="card"><div class="kv">${h.slice(0,6).map(y=>`<div><span>Llena ${fmtD(y.fechaLlena)}</span><b>vaciada ${fmtD(y.fechaVacia)}</b></div>`).join("")}</div></div>`:""}`;
 }
 const vacItems = sala => { const r=[]; Object.values(mapaUbic()[sala]||{}).sort((a,b)=>a.l.loteInterno.localeCompare(b.l.loteInterno)).forEach(y=>y.ts.slice().sort(kCmp).forEach(t=>r.push({id:y.l.id+"#"+t,l:y.l,t,n:y.l.tallas[t].n}))); return r; };
@@ -1407,8 +1414,10 @@ function vUbic(){
   const mapa=mapaUbic();
   const tile=x=>{ const m=mapa[x.c], n=m?Object.keys(m).length:0, p=piezasMapa(m);
     if(x.g==="Post salado"){ const e=estadoCam(x.c);
-      return `<button class="sala ${e.cls}" data-cam="${x.c}"><span class="sn">${esc(x.s)}</span><span class="sv">${n?`${fmtN(p,0)} pzs · ${n} lote${n>1?"s":""}`:"Sin lotes"}</span><span class="ss" style="${e.c?"":"color:var(--muted)"}">${e.c?e.txt:"Sin marcar llena"}</span></button>`; }
-    return `<button class="sala ${n?"done":""}" data-usala="${x.c}"><span class="sn">${esc(x.s)}</span><span class="sv">${n?`${fmtN(p,0)} piezas`:""}</span><span class="ss" style="${n?"":"color:var(--muted)"}">${n?`${n} lote${n>1?"s":""}`:"Vacía"}</span></button>`; };
+      const ac=avisoCorrea(x.c);
+      return `<button class="sala ${e.cls}" data-cam="${x.c}"><span class="sn">${esc(x.s)}</span>${ac?`<span class="sv" style="color:var(--bad)">🔧 ${ac.tipo}</span>`:""}<span class="sv">${n?`${fmtN(p,0)} pzs · ${n} lote${n>1?"s":""}`:"Sin lotes"}</span><span class="ss" style="${e.c?"":"color:var(--muted)"}">${e.c?e.txt:"Sin marcar llena"}</span></button>`; }
+    const ac=CORREA_SALAS.includes(x.c)?avisoCorrea(x.c):null;
+    return `<button class="sala ${n?"done":""}" data-usala="${x.c}"><span class="sn">${esc(x.s)}</span>${ac?`<span class="sv" style="color:var(--bad)">🔧 ${ac.tipo}</span>`:""}<span class="sv">${n?`${fmtN(p,0)} piezas`:""}</span><span class="ss" style="${n?"":"color:var(--muted)"}">${n?`${n} lote${n>1?"s":""}`:"Vacía"}</span></button>`; };
   const grupo=(titulo,xs)=>xs.length?`<h2>${titulo}</h2><div class="salas">${xs.map(tile).join("")}</div>`:"";
   const otras=SALAS.filter(x=>x.g==="Otras salas"&&mapa[x.c]);
   return `<button class="back" data-go="home">← Inicio</button>
@@ -1424,12 +1433,56 @@ function vUbic(){
   ${mapa._?`<button class="card" data-usala="_" style="width:100%;text-align:left;margin-top:16px;border-color:var(--warn,#d9a400)"><b>Sin ubicar todavía: ${fmtN(piezasMapa(mapa._),0)} piezas</b><br><span class="muted">${Object.keys(mapa._).length} lote(s) con tallas sin cámara asignada</span></button>`:""}`;
 }
 const volverA = () => { const f=view.from; const t = f.name==="invAuto"?"Inventario":(f.sala==="_"?"Sin ubicar":(SALA[f.sala]?SALA[f.sala].s:"Volver")); return `<button class="back" data-volver="1">← ${esc(t)}</button>`; };
+/* ---------- Correas (post salado y sótano) ---------- */
+const CORREA_SALAS = SALAS.filter(x=>x.g==="Post salado"||x.c==="SOT").map(x=>x.c);
+const ACC_CORREA = ["Cambio","Apretado","Comprobación"];
+const DIAS_APRETAR = 15, MESES_REVISION = 2;
+const addMonths = (f,n) => { const d=new Date(f+"T12:00"); const dia=d.getDate(); d.setMonth(d.getMonth()+n); if(d.getDate()<dia) d.setDate(0); return d.toISOString().slice(0,10); };
+const correasDe = sala => Object.values(state.cor).filter(x=>!x.deleted&&x.sala===sala).sort((a,b)=>b.fecha.localeCompare(a.fecha)||(b.creado||0)-(a.creado||0));
+function estadoCorrea(sala){ const rs=correasDe(sala); if(!rs.length) return {rs};
+  const cambio=rs.find(x=>x.accion==="Cambio"), apretado=cambio?rs.find(x=>x.accion==="Apretado"&&x.fecha>=cambio.fecha):null;
+  const apretar=cambio&&!apretado?addDays(cambio.fecha,DIAS_APRETAR):"", revision=addMonths(rs[0].fecha,MESES_REVISION);
+  return {rs,cambio,apretado,apretar,revision}; }
+function avisoCorrea(sala){ const e=estadoCorrea(sala), lim=addDays(today(),1); if(!e.rs.length) return null;
+  if(e.apretar&&e.apretar<=lim) return {tipo:"Apretar correas",f:e.apretar,det:`puestas el ${fmtD(e.cambio.fecha).slice(0,5)}`};
+  if(e.revision<=lim) return {tipo:"Comprobar correas",f:e.revision,det:`última revisión el ${fmtD(e.rs[0].fecha).slice(0,5)}`};
+  return null; }
+function avisosCorreas(){ return CORREA_SALAS.map(c=>{ const a=avisoCorrea(c); return a?Object.assign(a,{sala:c}):null; }).filter(Boolean).sort((a,b)=>a.f.localeCompare(b.f)); }
+function commitCor(x){ x.updatedAt=Date.now(); state.cor[x.id]=x; state.pendR[x.id]=true; persist(); updateSync(); sync(); }
+function correasHTML(sala){ const e=estadoCorrea(sala), dd=f=>diasEntre(f,today());
+  const linea=(f)=>{ const d=diasEntre(today(),f); return d>0?`el ${fmtD(f)} (faltan ${d} día${d>1?"s":""})`:(d===0?`hoy`:`desde el ${fmtD(f)}`); };
+  return `<h2>🔧 Correas</h2><div class="card">
+    ${e.rs.length?`<div class="kv">
+      <div><span>Último cambio</span><b>${e.cambio?`${fmtD(e.cambio.fecha)} · hace ${dd(e.cambio.fecha)} días`:"Sin registrar"}</b></div>
+      ${e.cambio?`<div><span>Apretar</span><b>${e.apretado?`✓ Apretadas el ${fmtD(e.apretado.fecha)}`:`<span class="tag ${e.apretar<=today()?"bad":"warn"}">${linea(e.apretar)}</span>`}</b></div>`:""}
+      <div><span>Próxima comprobación</span><b>${e.revision<=addDays(today(),1)?`<span class="tag ${e.revision<=today()?"bad":"warn"}">${linea(e.revision)}</span>`:fmtD(e.revision)}</b></div>
+    </div>`:`<p style="margin-top:0">Todavía no hay nada apuntado. Al registrar un cambio, la app avisará a los ${DIAS_APRETAR} días para apretarlas y cada ${MESES_REVISION} meses para comprobarlas.</p>`}
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px">${ACC_CORREA.map(a=>`<button class="btn ${a==="Cambio"?"pri":""}" data-cora="${a}" style="min-height:64px;font-size:17px;padding:6px">${a==="Cambio"?"Cambio de correas":(a==="Apretado"?"Apretadas":"Comprobadas")}</button>`).join("")}</div>
+    ${e.rs.length?`<div style="margin-top:14px">${e.rs.slice(0,8).map(x=>`<button class="hist" data-corr="${x.id}" style="display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;cursor:pointer;font:inherit;color:inherit"><b>${fmtD(x.fecha)}</b> · ${esc(x.accion)} · ${esc(x.nombre)}${state.pendR[x.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}${x.obs?`<div class="muted" style="font-size:16px">${esc(x.obs)}</div>`:""}</button>`).join("")}
+      <p class="muted" style="font-size:15px;margin-bottom:0">Toca un registro para corregirlo o borrarlo.</p></div>`:""}
+  </div>`; }
+function vCorreaForm(){ const d=draft, x=SALA[d.sala];
+  return `<button class="back" id="cancel">← ${esc(x.n)}</button>
+  <h1 style="margin-bottom:4px">${d.editando?"Corregir registro de correas":"Correas"}</h1><p class="muted" style="margin-top:0">${esc(x.n)}</p>
+  <form id="f" autocomplete="off" novalidate><div class="card">
+    <label class="l">¿Qué se ha hecho? <span class="req">*</span></label>
+    <div class="dest">${ACC_CORREA.map(a=>`<button type="button" data-acc="${a}" class="${d.accion===a?"on":""}">${a==="Cambio"?"Cambio de correas":(a==="Apretado"?"Apretadas":"Comprobadas")}</button>`).join("")}</div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="f"><label class="l" for="corFecha">Fecha</label><input class="in" type="date" id="corFecha" value="${esc(d.fecha)}" max="${today()}"></div>
+      <div class="f"><label class="l" for="corNombre">Nombre de quien lo hizo <span class="req">*</span></label><input class="in" id="corNombre" value="${esc(d.nombre||"")}" autocapitalize="words"><div class="ferr" id="e_corNombre"></div></div>
+    </div>
+    <div class="f"><label class="l" for="corObs">Observaciones (opcional)</label><input class="in" id="corObs" value="${esc(d.obs||"")}"></div>
+  </div>
+  ${d.editando?`<button type="button" class="btn danger" id="corDel" style="margin-top:12px">Borrar este registro</button>`:""}
+  </form>
+  <div class="bar"><div class="in2"><button class="btn pri big" id="corSave">Guardar</button></div></div>`; }
 function vUbicSala(){
   const c=view.sala, m=mapaUbic()[c], n=m?Object.keys(m).length:0;
   return `<button class="back" data-go="ubic">← Ubicación de lotes</button>
   <h1 style="margin-bottom:4px">${c==="_"?"Sin ubicar todavía":esc(SALA[c].n)}</h1>
   <p class="muted" style="margin-top:0">${n?`${n} lote${n>1?"s":""} · ${fmtN(piezasMapa(m),0)} piezas`:"Vacía"}</p>
-  ${listaLotesSala(m)}`;
+  ${listaLotesSala(m)}
+  ${CORREA_SALAS.includes(c)?correasHTML(c):""}`;
 }
 function ordenTest(l){ return (l.testigos||[]).map((t,i)=>[t,i]).sort((a,b)=>((a[0].ts||0)-(b[0].ts||0))||(a[1]-b[1])).map(x=>x[0]); }
 
@@ -1582,11 +1635,30 @@ function bindView(){
     const del=$("#delLect"); if(del) del.onclick=async()=>{ if(await ask("¿Borrar la lectura de "+SALA[view.sala].s+" del "+fmtD(draft.fecha)+"?","Borrar")){ const l=Object.assign({},state.lect[draft.id],{deleted:true}); commitLect(l); toast("Lectura borrada"); go({name:"temp",fecha:draft.fecha}); } };
     setTimeout(()=>{ const el=$("#ltemp"); if(el&&!el.value&&document.activeElement===document.body) el.focus(); },50);
   }
-  if(view.name==="home"){ app.querySelectorAll("[data-avsalar]").forEach(b=>b.onclick=()=>{ const l=state.lotes[b.dataset.avsalar], u=ubicaciones(l);
+  if(view.name==="home"){ app.querySelectorAll("[data-avcor]").forEach(b=>b.onclick=()=>{ const c=b.dataset.avcor; go(c==="SOT"?{name:"ubicSala",sala:c}:{name:"camara",sala:c}); });
+    app.querySelectorAll("[data-avsalar]").forEach(b=>b.onclick=()=>{ const l=state.lotes[b.dataset.avsalar], u=ubicaciones(l);
       const ts=tallasDe(l).filter(t=>{ const f=salPrevista(l,t,u[t]); return f&&f<=b.dataset.f; });
       draft={tallas:ts,fecha:today(),sala:salaSalLote(l),dias:Object.fromEntries(ts.map(t=>[t,l.tallas[t].diasSal]))}; go({name:"salDia",id:l.id}); });
     app.querySelectorAll("[data-avlote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.avlote}));
     app.querySelectorAll("[data-avcam]").forEach(b=>b.onclick=()=>go({name:"camara",sala:b.dataset.avcam})); }
+  if(view.name==="camara"||view.name==="ubicSala"){ const sala=view.sala, vuelta={name:view.name,sala};
+    app.querySelectorAll("[data-cora]").forEach(b=>b.onclick=()=>{ let nom=""; try{ nom=localStorage.getItem("appcalidad.nombre")||""; }catch(e){}
+      draft={id:uid(),sala,accion:b.dataset.cora,fecha:today(),nombre:nom,obs:"",editando:false,vuelta}; go({name:"correaForm"}); });
+    app.querySelectorAll("[data-corr]").forEach(b=>b.onclick=()=>{ draft=Object.assign({},state.cor[b.dataset.corr],{editando:true,vuelta}); go({name:"correaForm"}); }); }
+  if(view.name==="correaForm"){
+    $("#f").onsubmit=e=>e.preventDefault();
+    const keep=()=>{ draft.fecha=$("#corFecha").value||today(); draft.nombre=$("#corNombre").value.trim(); draft.obs=$("#corObs").value.trim(); };
+    $("#cancel").onclick=()=>go(draft.vuelta);
+    app.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{ keep(); draft.accion=b.dataset.acc; render(); });
+    $("#corSave").onclick=()=>{ keep(); $("#e_corNombre").textContent=""; $("#corNombre").classList.remove("err");
+      if(!draft.nombre){ $("#corNombre").classList.add("err"); $("#e_corNombre").textContent="Escribe el nombre"; toast("Falta el nombre"); return; }
+      if(draft.fecha>today()){ toast("La fecha no puede ser futura"); return; }
+      try{ localStorage.setItem("appcalidad.nombre",draft.nombre); }catch(e){}
+      const x=SALA[draft.sala], prev=state.cor[draft.id];
+      commitCor({id:draft.id,sala:x.c,salaNombre:x.n,ordenSala:x.o,fecha:draft.fecha,accion:draft.accion,nombre:draft.nombre,obs:draft.obs,creado:prev&&prev.creado||Date.now(),deleted:false});
+      toast(`Correas: ${draft.accion.toLowerCase()} apuntado`); go(draft.vuelta); };
+    const dl=$("#corDel"); if(dl) dl.onclick=async()=>{ if(await ask("¿Borrar este registro de correas?","Borrar")){ commitCor(Object.assign({},state.cor[draft.id],{deleted:true})); toast("Registro borrado"); go(draft.vuelta); } };
+  }
   if(view.name==="ubicSala") app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote,from:{name:"ubicSala",sala:view.sala}}));
   if(view.name==="camara"){ const sala=view.sala, c=camActiva(sala);
     const vb=$("#cVacia"); if(vb) vb.onclick=()=>{ draft={fecha:today(),destino:"",sel:vacItems(sala).map(y=>y.id)}; go({name:"vaciar",sala}); };
@@ -1986,7 +2058,10 @@ function desdeServidor(datos){
       palets:nv(r["Palets"]),sueltas:nv(r["Piezas sueltas"]),piezas:nv(r["Nº piezas"]),pesoMedio:nv(r["Peso medio (kg)"]),hora:sv(r["Hora registro"])}; }).filter(Boolean) : null;
   const cams = datos["Cámaras llenas"] ? objetos(datos["Cámaras llenas"]).map(r=>{ const id=sv(r["ID app"]); if(!id) return null; const sc=SALAS.find(x=>x.n===sv(r["Sala"]));
     return sc&&{id,sala:sc.c,salaNombre:sc.n,ordenSala:sc.o,fechaLlena:sv(r["Fecha llena"]),fechaVacia:sv(r["Fecha vaciada"]),obs:sv(r["Observaciones"])}; }).filter(Boolean) : null;
-  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams};
+  const ACC_TXT={"Cambio de correas":"Cambio","Apretadas":"Apretado","Comprobadas":"Comprobación"};
+  const cors = datos.Correas ? objetos(datos.Correas).map(r=>{ const id=sv(r["ID app"]); if(!id) return null; const sc=SALAS.find(x=>x.n===sv(r["Cámara"]));
+    return sc&&{id,sala:sc.c,salaNombre:sc.n,ordenSala:sc.o,fecha:sv(r["Fecha"]),accion:ACC_TXT[sv(r["Acción"])]||sv(r["Acción"]),nombre:sv(r["Nombre"]),obs:sv(r["Observaciones"])}; }).filter(Boolean) : null;
+  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors};
 }
 async function sync(manual){
   if(!cfg||syncing){ updateSync(); return; }
@@ -2025,6 +2100,11 @@ async function sync(manual){
     for(const id of Object.keys(state.pendC)){ const x=state.cam[id]; sentC[id]=x.updatedAt;
       if(x.deleted) del.push({t:"Cámaras llenas",col:"ID app",val:id});
       else put.push({t:"Cámaras llenas",fila:{"Sala":x.salaNombre,"Fecha llena":dmy(x.fechaLlena),"Subir Tª y bajar HR desde":dmy(fAjuste(x)),"Fin adaptación":dmy(fFinAdapt(x)),"Fecha vaciada":dmy(x.fechaVacia),"Observaciones":x.obs||"","ID app":id,"Orden sala":x.ordenSala}}); }
+    const sentR={};
+    Object.keys(state.pendR).forEach(id=>{ if(!state.cor[id]) delete state.pendR[id]; });
+    for(const id of Object.keys(state.pendR)){ const x=state.cor[id]; sentR[id]=x.updatedAt;
+      if(x.deleted) del.push({t:"Correas",col:"ID app",val:id});
+      else put.push({t:"Correas",fila:{"Fecha":dmy(x.fecha),"Cámara":x.salaNombre,"Acción":x.accion==="Cambio"?"Cambio de correas":(x.accion==="Apretado"?"Apretadas":"Comprobadas"),"Nombre":x.nombre,"Observaciones":x.obs||"","ID app":id,"Orden sala":x.ordenSala}}); }
     const sentM={};
     Object.keys(state.pendM).forEach(id=>{ if(!state.mant[id]) delete state.pendM[id]; });
     for(const id of Object.keys(state.pendM)){ const x=state.mant[id]; sentM[id]=x.updatedAt;
@@ -2038,11 +2118,12 @@ async function sync(manual){
         if(data){ archivos.push({id,nombre:"INC_"+x.fecha+"_"+x.sala+"_"+id+".jpg",tipo:"image/jpeg",datos:String(data).split(",")[1]}); foto="archivo:"+id; } }
       put.push({t:"Incidencias",fila:incFila(x,foto)}); }
     const res = await call("POST",{action:"sync",tablas:TABLAS,put,upd,del,archivos,
-      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"_Config"},{t:"Cámaras llenas"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
+      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
     if(!(res.v>=3) || (archivos.length && !(res.v>=4))) throw new Error("version");
     for(const a of archivos){ const u=res.archivos&&res.archivos[a.id]; if(u && state.inc[a.id]){ state.inc[a.id].fotoUrl=u; await fotosDB.del(a.id); } }
     for(const id in sentI) if(state.inc[id] && state.inc[id].updatedAt===sentI[id]) delete state.pendI[id];
     for(const id in sentM) if(state.mant[id] && state.mant[id].updatedAt===sentM[id]) delete state.pendM[id];
+    for(const id in sentR) if(state.cor[id] && state.cor[id].updatedAt===sentR[id]) delete state.pendR[id];
     for(const id in sentC) if(state.cam[id] && state.cam[id].updatedAt===sentC[id]) delete state.pendC[id];
     for(const id in sentV) if(state.inv[id] && state.inv[id].updatedAt===sentV[id]) delete state.pendV[id];
     if(sentCfg) state.pendCfg=false;
@@ -2053,6 +2134,7 @@ async function sync(manual){
     if(d.admin&&!state.pendCfg) state.cfgAdmin=d.admin;
     if(d.inv) mergeInv(d.inv);
     if(d.cams) mergeCam(d.cams);
+    if(d.cors) mergeCor(d.cors);
     state.lastSync=Date.now(); net="ok"; persist();
     if(manual) toast("Sincronizado");
   }catch(e){ try{ console.warn("sync:", e&&e.message); }catch(_){} const m=e&&e.message; net = m==="clave" ? "badkey" : (m==="version" ? "oldscript" : "error"); if(manual) toast(net==="oldscript"?"Falta actualizar el script de Google":"No se pudo conectar. Se reintentará solo."); }
@@ -2085,6 +2167,10 @@ function mergeServer(list, lects, incs, mants){
     for(const id of Object.keys(state.mant)){ const x=state.mant[id]; if(!mids.has(id) && !state.pendM[id] && (x.synced||x.deleted)) delete state.mant[id]; } }
   persist(); if(!isForm() && view.name!=="ajustes") render();
 }
+function mergeCor(list){ const ids=new Set();
+  for(const s of list){ ids.add(s.id); if(state.pendR[s.id]) continue; const loc=state.cor[s.id]; state.cor[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0,creado:loc?loc.creado:0}); }
+  for(const id of Object.keys(state.cor)){ const x=state.cor[id]; if(!ids.has(id) && !state.pendR[id] && (x.synced||x.deleted)) delete state.cor[id]; }
+  persist(); if(!isForm() && view.name!=="ajustes") render(); }
 function mergeCam(list){ const ids=new Set();
   for(const s of list){ ids.add(s.id); if(state.pendC[s.id]) continue; const loc=state.cam[s.id]; state.cam[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0}); }
   for(const id of Object.keys(state.cam)){ const x=state.cam[id]; if(!ids.has(id) && !state.pendC[id] && (x.synced||x.deleted)) delete state.cam[id]; }
