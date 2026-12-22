@@ -211,7 +211,7 @@ const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen",
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.30 · 22/12/2026";
+const APP_VERSION = "3.31 · 22/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1960,6 +1960,11 @@ function bindView(){
   }
   if(view.name==="ajustes"){
     $("#syncNow").onclick=()=>{ if(!cfg){ toast("Primero pega el código de configuración"); return; } sync(true); };
+    const cl=$("#cfgLink"); if(cl) cl.onclick=async()=>{ if(!adminSesion()||!cfg){ toast("Entra como administrador"); return; }
+      const code=btoa(unescape(encodeURIComponent(JSON.stringify({u:cfg.u,t:cfg.t})))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+      const url=location.origin+location.pathname+"#cfg="+code, ta=$("#cfgLinkTxt"); ta.value=url; ta.style.display="";
+      if(navigator.share){ try{ await navigator.share({title:"APP CALIDAD",text:"Enlace para conectar la APP CALIDAD",url}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
+      try{ await navigator.clipboard.writeText(url); toast("Enlace copiado"); }catch(e){ ta.select(); toast("Copia el enlace del recuadro"); } };
     $("#saveCfg").onclick=()=>{ if(setCfgFromCode($("#cfgCode").value)){ toast("Conectado con Google Sheets"); render(); sync(true); } else toast("El código no es válido"); };
   }
   if(view.name==="testForm"){
@@ -2242,6 +2247,13 @@ function vAjustes(){
     </div>
     <button class="btn pri big" id="syncNow" style="margin-top:16px">⟳ Sincronizar ahora</button>
   </div>
+  ${cfg?`<h2>Conectar otro dispositivo</h2>
+  <div class="card">
+    ${adminSesion()?`<p style="margin-top:0">Este enlace abre la app y la conecta con la hoja de una vez. Mándalo solo a dispositivos de la empresa: quien lo tenga puede ver y apuntar datos.</p>
+      <button class="btn pri big" id="cfgLink" style="width:100%">📲 Enlace para un dispositivo nuevo</button>
+      <textarea class="in code" id="cfgLinkTxt" readonly style="display:none;margin-top:12px"></textarea>`
+    :`<p style="margin:0">Para ver el enlace que conecta un dispositivo nuevo, entra antes en <b>🔒 Inventario</b> con el usuario administrador y vuelve aquí.</p>`}
+  </div>`:""}
   <h2>Código de configuración</h2>
   <div class="card">
     <p style="margin-top:0">Se pega una sola vez en cada móvil o tablet para conectarlo con la hoja de Google Sheets.</p>
