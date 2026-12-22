@@ -204,12 +204,14 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums}
 "use strict";
 /* ============ Constantes ============ */
 const RESP_DEF = "CECILIO RODRIGUEZ";
+// Mataderos con el nombre exacto (listado de lotes del ERP). Los que se escriban con «Otro…» se añaden solos a la lista.
+const MATADEROS = ["ALGARRA Y ORTEGA, S.L.","ANIMEX FOOD Spolka","CARNES DE TERUEL, S.A.","CARNICA BATALLÉ, S.A.","CARNICAS CINCO VILLAS, S.A.U.","EMBUTIDOS EL ENEBRAL, S.A.","ESCORXADOR COMARCAL DEL MOIANES, S.A.","FRIGORIFICOS COSTA BRAVA, S.A.","FRISELVA, S.A.","INDUSTRIAS FRIGORIFICAS DEL LOURO, S.A.","LA COMARCA MEATS, S.L.U.","MATADERO FRIGORIFICO DE FUENTES EL NAVAZO, S.L.","MATADERO FRIGORIFICO DEL CARDONER, S.A.","PRODUCTOS MEDITERRANEOS ALIMENTARIOS, S.L."];
 const TIPOS = ["JAMON SIN PATA FINO", "JAMON SIN PATA SEMIGRASO", "JAMON SIN PATA GRASO", "JAMON SIN PATA DUROC", "JAMON SIN PATA ECOLOGICO", "JAMON SIN PATA CORTE \"V\"", "JAMON CON PATA CORTE \"V\" FINO", "JAMON CON PATA CORTE \"V\" SEMIGRASO", "JAMON CON PATA CORTE \"V\" GRASO", "JAMON CON PATA CORTE \"V\" DUROC", "JAMON CON PATA CORTE \"V\" POLONIA", "JAMON CON PATA CORTE \"V\" DUROC EXTRA", "JAMON CON PATA CORTE \"V\" DUROC EXTRA CAMPO", "JAMON CON PATA CORTE \"V\" ECOLOGICO", "JAMON PIEL Y PATA FINO", "JAMON PIEL Y PATA SEMIGRASO", "JAMON PIEL Y PATA GRASO", "JAMON PIEL Y PATA DUROC", "JAMON PIEL Y PATA DUROC SEMI", "JAMON PIEL Y PATA ECOLOGICO", "PALETA PIEL Y PATA FINA", "PALETA PIEL Y PATA SEMIGRASA", "PALETA PIEL Y PATA GRASA", "PALETA PIEL Y PATA DUROC", "JAMON DE CEBO IBERICO", "JAMON DE BELLOTA IBERICO", "PALETA DE CEBO IBERICA", "PALETA DE BELLOTA IBERICA", "PALETA DE CEBO DE CAMPO IBERICA", "PALETA CON PATA CORTE \"V\" FINA", "PALETA CON PATA CORTE \"V\" SEMIGRASA", "PALETA CON PATA CORTE \"V\" GRASA", "PALETA CON PATA CORTE \"V\" DUROC", "JAMON SPECK SIN PIEL", "JAMON CON PATA CORTE \"V\" NAB DUROC", "LOMO 50% DUROC CON PIEL"];
 const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen","Albarán/Factura","DAC","Nº piezas lote","Peso total lote (kg)","Lote de sal","Sal utilizada (kg)","Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación","Destino si no apto","Responsable","Hallazgos"];
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.29 · 21/12/2026";
+const APP_VERSION = "3.30 · 22/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1517,7 +1519,8 @@ function ordenTest(l){ return (l.testigos||[]).map((t,i)=>[t,i]).sort((a,b)=>((a
 let draft = null;
 function vLoteForm(){
   const d = draft, isNew = !view.id;
-  const provs = [...new Set(lotesVivos().map(l=>l.proveedor).filter(Boolean))];
+  const provs = [...new Set(MATADEROS.concat(lotesVivos().map(l=>(l.proveedor||"").trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,"es"));
+  const provOtro = d.provOtro || (d.proveedor && !provs.includes(d.proveedor));
   const seg = k => `<div class="seg" data-seg="${k}"><button type="button" class="si ${d[k]==="SI"?"on":""}" data-v="SI">SI</button><button type="button" class="no ${d[k]==="NO"?"on":""}" data-v="NO">NO</button></div>`;
   return `<button class="back" id="cancel">← ${isNew?"Cancelar":"Volver sin guardar"}</button>
   <h1>${isNew?"Nuevo lote":(d.convertir?"Completar lote ":"Editar lote ")+esc(d.loteInterno)}</h1>
@@ -1528,7 +1531,8 @@ function vLoteForm(){
         <div class="f"><label class="l" for="loteInterno">Lote interno <span class="req">*</span></label><input class="in" id="loteInterno" value="${esc(d.loteInterno)}" autocapitalize="characters" enterkeyhint="next"><div class="ferr" id="e_loteInterno"></div></div>
         <div class="f"><label class="l" for="fechaEntrada">Fecha entrada <span class="req">*</span></label><input class="in" type="date" id="fechaEntrada" value="${esc(d.fechaEntrada)}"></div>
       </div>
-      <div class="f"><label class="l" for="proveedor">Proveedor</label><input class="in" id="proveedor" list="provs" value="${esc(d.proveedor)}" enterkeyhint="next"><datalist id="provs">${provs.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></div>
+      <div class="f"><label class="l" for="provSel">Proveedor (matadero)</label><select class="in" id="provSel"><option value="">— Elige el matadero —</option>${provs.map(p=>`<option value="${esc(p)}"${!provOtro&&d.proveedor===p?" selected":""}>${esc(p)}</option>`).join("")}<option value="__otro"${provOtro?" selected":""}>Otro… (matadero nuevo)</option></select>
+        <input class="in" id="proveedor" value="${esc(d.proveedor||"")}" placeholder="Nombre exacto del matadero nuevo" style="margin-top:8px;${provOtro?"":"display:none"}"></div>
       <div class="grid3">
         <div class="f"><label class="l" for="loteOrigen">Lote de origen</label><input class="in" id="loteOrigen" value="${esc(d.loteOrigen)}" enterkeyhint="next"></div>
         <div class="f"><label class="l" for="albaran">Albarán/Factura</label><input class="in" id="albaran" value="${esc(d.albaran)}" enterkeyhint="next"></div>
@@ -1636,6 +1640,8 @@ function bindView(){
     $("#f").onsubmit=e=>e.preventDefault();
   }
   if(view.name==="loteForm"){
+    const ps=$("#provSel"), pi=$("#proveedor");
+    if(ps) ps.onchange=()=>{ if(ps.value==="__otro"){ draft.provOtro=true; pi.style.display=""; pi.value=""; pi.focus(); } else { draft.provOtro=false; pi.style.display="none"; pi.value=ps.value; } };
     const np=$("#nPiezas"); if(np) np.addEventListener("input",()=>{ const v=parseNum(np.value); $("#kgSalTxt").textContent = (v!=null&&!Number.isNaN(v)) ? fmtN(kgSal(v),2) : "—"; });
     $("#cancel").onclick=()=>go(view.id?{name:"lote",id:view.id}:{name:"entrada"});
     $("#save").onclick=saveLote;
@@ -1982,7 +1988,7 @@ function numField(id, opts={}){
 
 function saveLote(){
   const d=draft; const g=id=>$("#"+id).value.trim();
-  d.loteInterno=g("loteInterno"); d.fechaEntrada=g("fechaEntrada"); d.proveedor=g("proveedor"); d.loteOrigen=g("loteOrigen"); d.albaran=g("albaran"); d.dac=g("dac");
+  d.loteInterno=g("loteInterno"); d.fechaEntrada=g("fechaEntrada"); d.proveedor=g("proveedor").replace(/\s+/g," "); delete d.provOtro; d.loteOrigen=g("loteOrigen"); d.albaran=g("albaran"); d.dac=g("dac");
   d.destinoNoApto = d.aptoExport==="NO" ? g("destinoNoApto") : ""; d.responsable=g("responsable")||RESP_DEF; d.hallazgos=g("hallazgos");
   let bad=false;
   const li=$("#loteInterno"), eli=$("#e_loteInterno"); li.classList.remove("err"); eli.textContent="";
