@@ -212,7 +212,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.32 · 22/12/2026";
+const APP_VERSION = "3.33 · 22/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -244,6 +244,8 @@ const mantFila = x => ({"Fecha":dmy(x.fecha),"Lote":x.lote,"Tipo":x.tipo||"","Ta
 TABLAS.Inventario={ cab:["Inventario","Fecha recuento","Sala","Lote","Tipo","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Hora registro","ID app","Orden sala","Orden talla"], k:"ID app",
   ocultas:["ID app","Orden sala","Orden talla"], orden:[["Inventario",1],["Orden sala",1],["Lote",1],["Tipo",1],["Orden talla",1]],
   fmt:{"Inventario":"@","Fecha recuento":"dd/mm/yyyy","Sala":"@","Lote":"@","Tipo":"@","Talla":"@","Palets":"0","Piezas sueltas":"0","Nº piezas":"#,##0","Peso medio (kg)":"0.00","Kg":"#,##0.00","Hora registro":"@"} };
+TABLAS["Ibéricos"]={ cab:["Fecha","Hora","Artículo","Lote","Nº pieza","Nº brida","Talla","Peso (kg)","Cliente","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"], orden:[["Fecha",1],["Hora",1]],
+  fmt:{"Fecha":"dd/mm/yyyy","Hora":"@","Artículo":"@","Lote":"@","Nº pieza":"@","Nº brida":"@","Talla":"@","Peso (kg)":"0.00","Cliente":"@"} };
 TABLAS.Correas={ cab:["Fecha","Cámara","Acción","Nombre","Observaciones","ID app","Orden sala"], k:"ID app", ocultas:["ID app","Orden sala"], orden:[["Fecha",-1],["Orden sala",1]],
   fmt:{"Fecha":"dd/mm/yyyy","Cámara":"@","Acción":"@","Nombre":"@","Observaciones":"@"} };
 TABLAS["Cámaras llenas"]={ cab:["Sala","Fecha llena","Subir Tª y bajar HR desde","Fin adaptación","Fecha vaciada","Observaciones","ID app","Orden sala"], k:"ID app",
@@ -305,7 +307,7 @@ function avisosSal(){
 const TIPOS_INC = ["Recepción de jamón","Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
 
 /* ============ Estado y almacenamiento local ============ */
-let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
+let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, ibe:{}, pendB:{}, ibeForm:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
 let lsOk = true;
 try{ const raw = localStorage.getItem(LSKEY); if(raw){ const s = JSON.parse(raw); state = Object.assign(state, s); } }catch(e){ lsOk = false; }
 Object.values(state.lotes).forEach(l=>(l.testigos||[]).forEach(t=>{ if(!t.tid) t.tid=Date.now().toString(36)+Math.random().toString(36).slice(2,8); }));
@@ -320,7 +322,7 @@ const parseNum = v => { v=String(v==null?"":v).trim().replace(/\s/g,""); if(!v) 
 const fmtN = (n,d) => n==null||n===""||isNaN(n) ? "" : Number(n).toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d});
 const normLI = s => String(s||"").trim().toUpperCase();
 const lotesVivos = () => Object.values(state.lotes).filter(l=>!l.deleted).sort((a,b)=> (b.fechaEntrada||"").localeCompare(a.fechaEntrada||"") || (b.createdAt||0)-(a.createdAt||0));
-const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + Object.keys(state.pendR||{}).length + (state.pendCfg?1:0);
+const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + Object.keys(state.pendR||{}).length + Object.keys(state.pendB||{}).length + (state.pendCfg?1:0);
 const mantDia = f => Object.values(state.mant).filter(x=>!x.deleted&&x.fecha===f).sort((a,b)=>(a.ts||0)-(b.ts||0));
 const loteDeNombre = n => lotesVivos().find(l=>normLI(l.loteInterno)===normLI(n));
 function commitMant(x){ x.updatedAt=Date.now(); state.mant[x.id]=x; state.pendM[x.id]=true; persist(); updateSync(); sync(); }
@@ -363,7 +365,7 @@ function ask(msg, yesTxt="Sí"){ return new Promise(res=>{ $("#mtext").textConte
 /* ============ Navegación ============ */
 let view = {name:"home"};
 function go(v){ if(view.name==="escanear"&&v.name!=="escanear") pararEscaner(); view = v; if(recargar && !isForm()){ location.reload(); return; } render(); window.scrollTo(0,0); }
-const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar","salDia","correaForm"].includes(view.name);
+const isForm = () => ["loteForm","testForm","lectForm","incForm","tallasForm","mover","mantForm","antForm","invForm","invLogin","invClave","invNuevo","camara","vaciar","salDia","correaForm","ibe"].includes(view.name);
 
 function render(){
   const app = $("#app");
@@ -384,6 +386,7 @@ function render(){
   else if(view.name==="camara") app.innerHTML = vCamara();
   else if(view.name==="ubicSala") app.innerHTML = vUbicSala();
   else if(view.name==="correaForm") app.innerHTML = vCorreaForm();
+  else if(view.name==="ibe") app.innerHTML = vIbe();
   else if(view.name==="vaciar") app.innerHTML = vVaciar();
   else if(view.name.startsWith("inv")) app.innerHTML = adminSesion()||view.name==="invLogin" ? ({inv:vInv,invSala:vInvSala,invForm:vInvForm,invAuto:vInvAuto,invLogin:vInvLogin,invClave:vInvClave,invNuevo:vInvNuevo}[view.name]||vInv)() : vInvLogin();
   else if(view.name==="escanear") app.innerHTML = vEscanear();
@@ -419,6 +422,7 @@ function vHome(){
       <span class="tag ${n===SALAS.length?"ok":"warn"}">Hoy: ${n} de ${SALAS.length} salas</span>${inc?`<span class="tag bad">${inc} incidencia${inc>1?"s":""} hoy</span>`:""}</button>`; })()}
     <button class="tile on" data-go="escanear"><span class="ic">📷</span><span class="tt">Escanear etiqueta</span><span class="ds">Lee el código de barras de una pieza y muestra su trazabilidad</span></button>
     <button class="tile on" data-go="inv"><span class="ic">🔒</span><span class="tt">Inventario</span><span class="ds">Recuento de jamones por bodega y estufaje · solo administrador</span>${adminSesion()?'<span class="tag ok">Sesión abierta</span>':""}</button>
+    <button class="tile on" data-go="ibe"><span class="ic">🐖</span><span class="tt">Registro de ibéricos</span><span class="ds">Pieza, brida, peso y cliente para la auditoría del ibérico</span></button>
     <button class="tile on" data-go="ubic"><span class="ic">📍</span><span class="tt">Ubicación de lotes</span><span class="ds">Qué lotes y tallas hay en cada sala</span></button>
     ${(()=>{ const m=mantDia(today()), p=m.reduce((a,x)=>a+(x.piezas||0),0);
       return `<button class="tile on" data-go="mant"><span class="ic">🧈</span><span class="tt">Manteca</span><span class="ds">Consulta de la manteca apuntada en el Panel de producción</span>
@@ -915,13 +919,60 @@ function ubicLoteHTML(l){
       <b style="font-size:21px">📍 ${c==="_"?"Sin ubicar":esc(SALA[c].n)}</b> <span class="muted">· ${fmtN(tot,0)} piezas${desde.length?` · desde ${desde.map(fmtD).join(", ")}`:""}</span>
       <div style="font-size:18px;margin-top:2px">${Object.keys(g).map(tp=>(tp?`<span class="muted">${esc(tp)}:</span> `:"")+g[tp].join(" · ")).join("<br>")}</div></div>`; }).join("");
 }
+/* ---------- Registro de ibéricos (auditoría) ---------- */
+function commitIbe(x){ x.updatedAt=Date.now(); state.ibe[x.id]=x; state.pendB[x.id]=true; persist(); updateSync(); sync(); }
+function vIbe(){
+  const f=state.ibeForm||{}, fecha=f.fecha&&f.fecha<=today()?f.fecha:today(), ed=view.editId?state.ibe[view.editId]:null;
+  const clientes=[...new Set(ibeVivos().map(x=>x.cliente).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+  const dia=ibeVivos().filter(x=>x.fecha===fecha).sort((a,b)=>(b.creado||0)-(a.creado||0)), kg=dia.reduce((a,x)=>a+(x.peso||0),0);
+  return `<button class="back" data-go="home">← Inicio</button>
+  <h1 style="margin-bottom:4px">🐖 Registro de ibéricos</h1><p class="muted" style="margin-top:0">${ed?"Corrigiendo un registro":"Lee la etiqueta y la brida con la pistola"}</p>
+  <form id="f" autocomplete="off" novalidate><div class="card">
+    <label class="l">Artículo <span class="req">*</span></label>
+    <div class="dest">${Object.keys(IBE_ART).map(a=>`<button type="button" data-art="${esc(a)}" class="${(ed?ed.art:f.art)===a?"on":""}">${esc(a)}</button>`).join("")}</div>
+    <label class="l" style="margin-top:14px">Talla <span class="req">*</span></label>
+    <div class="dest" style="grid-template-columns:repeat(5,1fr)">${TALLAS.map(t=>`<button type="button" data-btalla="${t}" class="${(ed?ed.talla:f.talla)===t?"on":""}" style="min-height:56px">${t}</button>`).join("")}</div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="f"><label class="l" for="bCliente">Cliente <span class="req">*</span></label><input class="in" id="bCliente" list="bClientes" value="${esc(ed?ed.cliente:(f.cliente||""))}" autocapitalize="characters"><datalist id="bClientes">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></div>
+      <div class="f"><label class="l" for="bFecha">Fecha</label><input class="in" type="date" id="bFecha" value="${esc(ed?ed.fecha:fecha)}" max="${today()}"></div>
+    </div>
+    <div class="f"><label class="l" for="bEti">1 · Etiqueta (lote y nº de pieza)</label><input class="in bignum" id="bEti" inputmode="numeric" value="${ed?esc(ed.codigo||(ed.lote+ed.pieza)):""}" placeholder="Dispara a la etiqueta"><div class="meta" id="bEtiTxt" style="font-size:18px;min-height:24px">${ed?`Lote <b>${esc(ed.lote)}</b> · Pieza <b>${esc(ed.pieza)}</b>`:""}</div></div>
+    <div class="f"><label class="l" for="bBrida">2 · Nº de brida</label><input class="in bignum" id="bBrida" inputmode="numeric" value="${ed?esc(ed.brida):""}" placeholder="Dispara a la brida"></div>
+    <div class="f"><label class="l" for="bPeso">3 · Peso (kg) y pulsa Intro</label><input class="in bignum" id="bPeso" inputmode="decimal" value="${ed&&ed.peso!=null?String(ed.peso).replace(".",","):""}"></div>
+    <div class="ferr" id="e_ibe" style="font-size:18px"></div><div id="w_ibe" style="color:var(--warn,#b77900);font-weight:700"></div>
+  </div></form>
+  <div class="bar"><div class="in2">${ed?`<button class="btn big" id="bCancel">Cancelar</button><button class="btn danger big" id="bDel">Borrar</button>`:""}<button class="btn pri big" id="bSave">${ed?"Guardar cambios":"Guardar pieza"}</button></div></div>
+  <h2>${fmtD(fecha)} · ${dia.length} pieza${dia.length===1?"":"s"} · ${fmtN(kg,2)} kg</h2>
+  ${dia.length?`<div class="list">${dia.map(x=>`<button class="card" data-ibe="${x.id}" style="text-align:left;width:100%;cursor:pointer">
+    <div class="row"><div class="grow"><b style="font-size:19px">Lote ${esc(x.lote)} · Pieza ${esc(x.pieza)}</b>${state.pendB[x.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}<div class="meta">${esc(x.art)} · Talla ${esc(x.talla)} · Brida ${esc(x.brida)}</div><div class="meta">${esc(x.cliente)} · ${esc(x.hora||"")}</div></div>
+    <b style="font-size:20px">${fmtN(x.peso,2)} kg</b></div></button>`).join("")}</div>`:`<div class="empty">Nada registrado este día.</div>`}
+  <h2>Exportar para la auditoría</h2>
+  <div class="card"><div class="grid2"><div class="f"><label class="l" for="xDesde">Desde</label><input class="in" type="date" id="xDesde" value="${today().slice(0,4)}-01-01"></div><div class="f"><label class="l" for="xHasta">Hasta</label><input class="in" type="date" id="xHasta" value="${today()}"></div></div>
+    <div class="f"><label class="l" for="xCliente">Cliente (opcional)</label><input class="in" id="xCliente" list="bClientes"></div>
+    <button class="btn pri big" id="xIbe" style="width:100%">⬇ Excel del registro de ibéricos</button></div>`;
+}
+function excelIbe(desde,hasta,cliente){
+  const ls=ibeVivos().filter(x=>x.fecha>=desde&&x.fecha<=hasta&&(!cliente||x.cliente.toLowerCase()===cliente.toLowerCase())).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.hora||"").localeCompare(b.hora||""));
+  if(!ls.length){ toast("No hay registros en esas fechas"); return; }
+  const det={nombre:"Registro",cols:["Fecha","Hora","Artículo","Lote","Nº pieza","Nº brida","Talla","Peso (kg)","Cliente"],anchos:[12,8,26,10,10,16,7,11,34],
+    filas:ls.map(x=>[["d",x.fecha],["s",x.hora||""],["s",x.art],["s",x.lote],["s",x.pieza],["s",x.brida],["s",x.talla],["n",x.peso,3],["s",x.cliente]])};
+  const g={}; ls.forEach(x=>{ const k=x.cliente+"|"+x.art; const o=(g[k]=g[k]||{p:0,k:0}); o.p++; o.k+=x.peso||0; });
+  const res={nombre:"Por cliente",cols:["Cliente","Artículo","Piezas","Kg"],anchos:[34,26,10,12],filas:Object.keys(g).sort().map(k=>{ const [c,a]=k.split("|"); return [["s",c],["s",a],["n",g[k].p,7],["n",Math.round(g[k].k*100)/100,4]]; })};
+  const bytes=xlsxHojas([det,res]), url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a"); a.href=url; a.download=`Registro ibericos ${desde} a ${hasta}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },3000);
+  toast("Excel descargado"); }
+
 /* ---------- Salidas desde el Panel de producción (deshuesado y bajas) ---------- */
-const salidasLote = l => (state.sal||[]).filter(x=>(x.loteId&&x.loteId===l.id)||normLI(x.lote)===normLI(l.loteInterno)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+// Artículos del registro de ibéricos y su producto en los lotes (para restar del inventario)
+const IBE_ART = {"Jamón de cebo":"JAMON DE CEBO IBERICO","Paleta de cebo de campo":"PALETA DE CEBO DE CAMPO IBERICA","Jamón 100% ibérico":"JAMON DE BELLOTA IBERICO"};
+const ibeVivos = () => Object.values(state.ibe).filter(x=>!x.deleted);
+const salidasTodas = () => (state.sal||[]).concat(ibeVivos().map(x=>({id:x.id,fecha:x.fecha,lote:x.lote,loteId:x.loteId||"",tipo:IBE_ART[x.art]||"",talla:x.talla,piezas:1,motivo:"Venta ibérico · "+(x.cliente||"")})));
+const salidasLote = l => salidasTodas().filter(x=>(x.loteId&&x.loteId===l.id)||normLI(x.lote)===normLI(l.loteInterno)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
 // Resta las salidas de las existencias: primero de lo contado en bodega/estufaje (solo salidas desde la fecha de ese recuento),
 // después de lo que la app conoce por Ubicación de lotes. Nunca baja de 0; lo que sobra se devuelve en «.resto».
 function aplicarSalidas(ls){
   const out=ls.map(x=>Object.assign({},x)), resto={}, grupos={};
-  (state.sal||[]).forEach(s=>{ const k=normLI(s.lote)+"|"+(s.tipo||"")+"|"+s.talla; (grupos[k]=grupos[k]||[]).push(s); });
+  salidasTodas().forEach(s=>{ const k=normLI(s.lote)+"|"+(s.tipo||"")+"|"+s.talla; (grupos[k]=grupos[k]||[]).push(s); });
   Object.keys(grupos).forEach(k=>{
     const ys=out.filter(x=>normLI(x.lote)+"|"+(x.tipo||"")+"|"+x.talla===k).sort((a,b)=>(a.auto?1:0)-(b.auto?1:0));
     grupos[k].forEach(s=>{ let q=s.piezas;
@@ -935,7 +986,7 @@ function htmlSalidas(l){
   const ss=salidasLote(l); if(!ss.length) return "";
   const tot={}; ss.forEach(x=>{ const k=mkKey(x.tipo,x.talla); tot[k]=(tot[k]||0)+x.piezas; });
   const quedan=tallasDe(l).filter(k=>tot[k]).map(k=>`${kTipo(k)?esc(kTipo(k))+" ":""}<b>${esc(kTalla(k))}</b>: ${fmtN(Math.max(0,l.tallas[k].n-tot[k]),0)}`);
-  return `<h2>Salidas (Panel de producción)</h2><div class="card">${ss.map(x=>`<div class="hist" style="cursor:default"><b>${fmtD(x.fecha)}</b> · ${esc(x.motivo)} · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}
+  return `<h2>Salidas (deshuesado, bajas y ventas de ibéricos)</h2><div class="card">${ss.map(x=>`<div class="hist" style="cursor:default"><b>${fmtD(x.fecha)}</b> · ${esc(x.motivo)} · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}
     ${quedan.length?`<p style="margin:10px 0 0;font-size:18px">Quedan (piezas de la ficha menos salidas): ${quedan.join(" · ")}</p>`:""}</div>`;
 }
 /* ---------- Inventario (solo administrador) ---------- */
@@ -1036,7 +1087,7 @@ function vInv(){
   <div class="card" style="padding:0;overflow:hidden"><table class="t" style="width:100%"><thead><tr><th>Fase</th><th>Piezas</th><th>Kg</th></tr></thead><tbody>
     ${porFase.map(o=>`<tr><td><b>${o.f}</b><br><span class="muted" style="font-size:14px">${o.f===PEND?"En Ubicación de lotes, sin contar":(FASES_AUTO.includes(o.f)||o.f==="Sin ubicar"?"De la app":"Contado")}</span></td><td class="num">${fmtN(o.t.p,0)}</td><td class="num">${o.t.p?fmtN(o.t.k,0):"—"}${o.t.sinPeso?`<br><span class="tag warn" style="font-size:13px">${fmtN(o.t.sinPeso,0)} sin peso</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>
-  ${nSal||nResto?`<div class="card"><b>Salidas por deshuesado y bajas (Panel de producción)</b><br>${fmtN(nSal,0)} piezas ya restadas del total disponible.${nResto?`<br><span style="color:var(--bad)">⚠ ${fmtN(nResto,0)} piezas de salidas no tenían existencias en ese lote, tipo y talla: revisa el recuento.</span>`:""}</div>`:""}
+  ${nSal||nResto?`<div class="card"><b>Salidas por deshuesado, bajas y ventas de ibéricos</b><br>${fmtN(nSal,0)} piezas ya restadas del total disponible.${nResto?`<br><span style="color:var(--bad)">⚠ ${fmtN(nResto,0)} piezas de salidas no tenían existencias en ese lote, tipo y talla: revisa el recuento.</span>`:""}</div>`:""}
   ${nDob?`<div class="card" style="border-color:var(--bad);background:var(--bad-bg,#fdecee)"><b>⚠ Posible doble conteo</b><br>${Object.keys(dob).map(k=>`Lote ${esc(k)}: contado en bodega/estufaje y en la app sigue en ${dob[k].map(salaCorta).join(", ")}`).join("<br>")}<p class="muted" style="margin:8px 0 0;font-size:16px">Si ya salió de ahí, corrige su ubicación en la APP CALIDAD (toca la cámara de abajo y el lote).</p></div>`:""}
   <h2>Salazón y post salado <span class="muted" style="font-size:17px;font-weight:500">· automático</span></h2>
   <div class="salas">${AUTO_SALAS.map(tileAuto).join("")}</div>
@@ -1685,6 +1736,40 @@ function bindView(){
     app.querySelectorAll("[data-cora]").forEach(b=>b.onclick=()=>{ let nom=""; try{ nom=localStorage.getItem("appcalidad.nombre")||""; }catch(e){}
       draft={id:uid(),sala,accion:b.dataset.cora,fecha:today(),nombre:nom,obs:"",editando:false,vuelta}; go({name:"correaForm"}); });
     app.querySelectorAll("[data-corr]").forEach(b=>b.onclick=()=>{ draft=Object.assign({},state.cor[b.dataset.corr],{editando:true,vuelta}); go({name:"correaForm"}); }); }
+  if(view.name==="ibe"){
+    $("#f").onsubmit=e=>e.preventDefault();
+    const ed=view.editId?state.ibe[view.editId]:null, sel={art:ed?ed.art:(state.ibeForm.art||""),talla:ed?ed.talla:(state.ibeForm.talla||"")};
+    const recuerda=()=>{ if(ed) return; state.ibeForm=Object.assign({},state.ibeForm,{art:sel.art,talla:sel.talla,cliente:$("#bCliente").value.trim(),fecha:$("#bFecha").value||today()}); persist(); };
+    app.querySelectorAll("[data-art]").forEach(b=>b.onclick=()=>{ sel.art=b.dataset.art; app.querySelectorAll("[data-art]").forEach(x=>x.classList.toggle("on",x===b)); recuerda(); $("#bEti").focus(); });
+    app.querySelectorAll("[data-btalla]").forEach(b=>b.onclick=()=>{ sel.talla=b.dataset.btalla; app.querySelectorAll("[data-btalla]").forEach(x=>x.classList.toggle("on",x===b)); recuerda(); $("#bEti").focus(); });
+    $("#bCliente").addEventListener("change",recuerda); $("#bFecha").addEventListener("change",()=>{ recuerda(); if(!ed) render(); });
+    const err=t=>{ $("#e_ibe").textContent=t; if(t) toast(t); }, warn=t=>{ $("#w_ibe").textContent=t; };
+    const etiq=()=>{ const c=leerCodigo($("#bEti").value); $("#bEtiTxt").innerHTML=c?`Lote <b>${esc(c.lote)}</b>${c.pieza?` · Pieza <b>${esc(c.pieza)}</b>`:" · <span style='color:var(--bad)'>sin nº de pieza</span>"}`:""; return c; };
+    const comprueba=()=>{ const c=etiq(); warn(""); if(!c) return; const l=loteDeNombre(c.lote);
+      if(!l) warn(`⚠ El lote ${c.lote} no está dado de alta en la app: se registrará igual, pero no se restará del inventario.`);
+      else if(sel.art&&!tiposDe(l).includes(IBE_ART[sel.art])) warn(`⚠ El lote ${c.lote} no tiene «${IBE_ART[sel.art]}». Comprueba el artículo.`); };
+    const sig=(a,b)=>$(a).addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); if(b) { $(b).focus(); $(b).select&&$(b).select(); } else guardar(); } });
+    $("#bEti").addEventListener("input",comprueba); sig("#bEti","#bBrida"); sig("#bBrida","#bPeso"); sig("#bPeso",null);
+    const guardar=()=>{ err(""); const c=etiq(), brida=$("#bBrida").value.replace(/\D/g,""), peso=parseNum($("#bPeso").value), cliente=$("#bCliente").value.trim().replace(/\s+/g," "), fecha=$("#bFecha").value||today();
+      if(!sel.art) return err("Elige el artículo"); if(!sel.talla) return err("Elige la talla"); if(!cliente){ $("#bCliente").focus(); return err("Escribe el cliente"); }
+      if(fecha>today()) return err("La fecha no puede ser futura");
+      if(!c||!c.pieza){ $("#bEti").focus(); return err("Lee la etiqueta: debe tener lote y nº de pieza"); }
+      if(!brida){ $("#bBrida").focus(); return err("Lee el nº de brida"); }
+      if(peso==null||Number.isNaN(peso)||peso<=0||peso>40){ $("#bPeso").focus(); return err("Escribe un peso válido en kg"); }
+      const otros=ibeVivos().filter(x=>!ed||x.id!==ed.id);
+      const dB=otros.find(x=>x.brida===brida); if(dB){ $("#bBrida").select(); return err(`La brida ${brida} ya está registrada (lote ${dB.lote}, pieza ${dB.pieza}, ${fmtD(dB.fecha)})`); }
+      const dP=otros.find(x=>normLI(x.lote)===normLI(c.lote)&&x.pieza===c.pieza); if(dP){ $("#bEti").select(); return err(`La pieza ${c.pieza} del lote ${c.lote} ya está registrada (${fmtD(dP.fecha)}, ${dP.cliente})`); }
+      const n=new Date(), l=loteDeNombre(c.lote);
+      commitIbe({id:ed?ed.id:uid(),fecha,hora:ed?ed.hora:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"),art:sel.art,lote:c.lote,pieza:c.pieza,codigo:c.codigo,brida,talla:sel.talla,peso:Math.round(peso*100)/100,cliente,loteId:l?l.id:"",creado:ed?ed.creado:Date.now(),deleted:false});
+      if(ed){ toast("Registro corregido"); go({name:"ibe"}); return; }
+      recuerda(); toast(`Pieza ${c.pieza} del lote ${c.lote} guardada`); render(); setTimeout(()=>{ const i=$("#bEti"); i&&i.focus(); },30); };
+    $("#bSave").onclick=guardar;
+    app.querySelectorAll("[data-ibe]").forEach(b=>b.onclick=()=>go({name:"ibe",editId:b.dataset.ibe}));
+    const bc=$("#bCancel"); if(bc) bc.onclick=()=>go({name:"ibe"});
+    const bd=$("#bDel"); if(bd) bd.onclick=async()=>{ if(await ask(`¿Borrar el registro de la pieza ${ed.pieza} del lote ${ed.lote}?`,"Borrar")){ commitIbe(Object.assign({},ed,{deleted:true})); toast("Registro borrado"); go({name:"ibe"}); } };
+    $("#xIbe").onclick=()=>excelIbe($("#xDesde").value||"2000-01-01",$("#xHasta").value||today(),$("#xCliente").value.trim());
+    if(ed) comprueba(); else setTimeout(()=>{ const i=$("#bEti"); if(i&&document.activeElement===document.body) i.focus(); },60);
+  }
   if(view.name==="correaForm"){
     $("#f").onsubmit=e=>e.preventDefault();
     const keep=()=>{ draft.fecha=$("#corFecha").value||today(); draft.nombre=$("#corNombre").value.trim(); draft.obs=$("#corObs").value.trim(); };
@@ -2119,7 +2204,9 @@ function desdeServidor(datos){
     return sc&&{id,sala:sc.c,salaNombre:sc.n,ordenSala:sc.o,fecha:sv(r["Fecha"]),accion:ACC_TXT[sv(r["Acción"])]||sv(r["Acción"]),nombre:sv(r["Nombre"]),obs:sv(r["Observaciones"])}; }).filter(Boolean) : null;
   // Salidas de existencias (deshuesado y bajas) que escribe el Panel de producción; aquí solo se leen
   const sal = datos.Salidas ? objetos(datos.Salidas).map(r=>({fecha:sv(r["Fecha"]),lote:sv(r["Lote"]),loteId:sv(r["ID lote"]),tipo:sv(r["Tipo"]),talla:sv(r["Talla"]),piezas:nv(r["Nº piezas"])||0,motivo:sv(r["Motivo"])})).filter(x=>x.lote&&x.piezas>0) : null;
-  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors, sal};
+  const ibes = datos["Ibéricos"] ? objetos(datos["Ibéricos"]).map(r=>{ const id=sv(r["ID app"]); if(!id) return null;
+    return {id,fecha:sv(r["Fecha"]),hora:sv(r["Hora"]),art:sv(r["Artículo"]),lote:sv(r["Lote"]),pieza:sv(r["Nº pieza"]),brida:sv(r["Nº brida"]),talla:sv(r["Talla"]),peso:nv(r["Peso (kg)"]),cliente:sv(r["Cliente"]),loteId:sv(r["ID lote"])}; }).filter(Boolean) : null;
+  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors, ibes, sal};
 }
 async function sync(manual){
   if(!cfg||syncing){ updateSync(); return; }
@@ -2158,6 +2245,11 @@ async function sync(manual){
     for(const id of Object.keys(state.pendC)){ const x=state.cam[id]; sentC[id]=x.updatedAt;
       if(x.deleted) del.push({t:"Cámaras llenas",col:"ID app",val:id});
       else put.push({t:"Cámaras llenas",fila:{"Sala":x.salaNombre,"Fecha llena":dmy(x.fechaLlena),"Subir Tª y bajar HR desde":dmy(fAjuste(x)),"Fin adaptación":dmy(fFinAdapt(x)),"Fecha vaciada":dmy(x.fechaVacia),"Observaciones":x.obs||"","ID app":id,"Orden sala":x.ordenSala}}); }
+    const sentB={};
+    Object.keys(state.pendB).forEach(id=>{ if(!state.ibe[id]) delete state.pendB[id]; });
+    for(const id of Object.keys(state.pendB)){ const x=state.ibe[id]; sentB[id]=x.updatedAt;
+      if(x.deleted) del.push({t:"Ibéricos",col:"ID app",val:id});
+      else put.push({t:"Ibéricos",fila:{"Fecha":dmy(x.fecha),"Hora":x.hora,"Artículo":x.art,"Lote":x.lote,"Nº pieza":x.pieza,"Nº brida":x.brida,"Talla":x.talla,"Peso (kg)":x.peso,"Cliente":x.cliente,"ID app":id,"ID lote":x.loteId||""}}); }
     const sentR={};
     Object.keys(state.pendR).forEach(id=>{ if(!state.cor[id]) delete state.pendR[id]; });
     for(const id of Object.keys(state.pendR)){ const x=state.cor[id]; sentR[id]=x.updatedAt;
@@ -2176,11 +2268,12 @@ async function sync(manual){
         if(data){ archivos.push({id,nombre:"INC_"+x.fecha+"_"+x.sala+"_"+id+".jpg",tipo:"image/jpeg",datos:String(data).split(",")[1]}); foto="archivo:"+id; } }
       put.push({t:"Incidencias",fila:incFila(x,foto)}); }
     const res = await call("POST",{action:"sync",tablas:TABLAS,put,upd,del,archivos,
-      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"Salidas"},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
+      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"Salidas"},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"},{t:"Ibéricos"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
     if(!(res.v>=3) || (archivos.length && !(res.v>=4))) throw new Error("version");
     for(const a of archivos){ const u=res.archivos&&res.archivos[a.id]; if(u && state.inc[a.id]){ state.inc[a.id].fotoUrl=u; await fotosDB.del(a.id); } }
     for(const id in sentI) if(state.inc[id] && state.inc[id].updatedAt===sentI[id]) delete state.pendI[id];
     for(const id in sentM) if(state.mant[id] && state.mant[id].updatedAt===sentM[id]) delete state.pendM[id];
+    for(const id in sentB) if(state.ibe[id] && state.ibe[id].updatedAt===sentB[id]) delete state.pendB[id];
     for(const id in sentR) if(state.cor[id] && state.cor[id].updatedAt===sentR[id]) delete state.pendR[id];
     for(const id in sentC) if(state.cam[id] && state.cam[id].updatedAt===sentC[id]) delete state.pendC[id];
     for(const id in sentV) if(state.inv[id] && state.inv[id].updatedAt===sentV[id]) delete state.pendV[id];
@@ -2194,6 +2287,7 @@ async function sync(manual){
     if(d.sal) state.sal=d.sal;
     if(d.cams) mergeCam(d.cams);
     if(d.cors) mergeCor(d.cors);
+    if(d.ibes) mergeIbe(d.ibes);
     state.lastSync=Date.now(); net="ok"; persist();
     if(manual) toast("Sincronizado");
   }catch(e){ try{ console.warn("sync:", e&&e.message); }catch(_){} const m=e&&e.message; net = m==="clave" ? "badkey" : (m==="version" ? "oldscript" : "error"); if(manual) toast(net==="oldscript"?"Falta actualizar el script de Google":"No se pudo conectar. Se reintentará solo."); }
@@ -2226,6 +2320,10 @@ function mergeServer(list, lects, incs, mants){
     for(const id of Object.keys(state.mant)){ const x=state.mant[id]; if(!mids.has(id) && !state.pendM[id] && (x.synced||x.deleted)) delete state.mant[id]; } }
   persist(); if(!isForm() && view.name!=="ajustes") render();
 }
+function mergeIbe(list){ const ids=new Set();
+  for(const s of list){ ids.add(s.id); if(state.pendB[s.id]) continue; const loc=state.ibe[s.id]; state.ibe[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0,creado:loc?loc.creado:0,codigo:loc?loc.codigo:""}); }
+  for(const id of Object.keys(state.ibe)){ const x=state.ibe[id]; if(!ids.has(id) && !state.pendB[id] && (x.synced||x.deleted)) delete state.ibe[id]; }
+  persist(); if(!isForm() && view.name!=="ajustes") render(); }
 function mergeCor(list){ const ids=new Set();
   for(const s of list){ ids.add(s.id); if(state.pendR[s.id]) continue; const loc=state.cor[s.id]; state.cor[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0,creado:loc?loc.creado:0}); }
   for(const id of Object.keys(state.cor)){ const x=state.cor[id]; if(!ids.has(id) && !state.pendR[id] && (x.synced||x.deleted)) delete state.cor[id]; }
