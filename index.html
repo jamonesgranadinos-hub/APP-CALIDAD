@@ -163,6 +163,28 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums}
 .fotobtn input{display:none}
 .preview{max-width:100%;max-height:340px;border-radius:14px;display:block;margin:0 auto 10px}
 .inc{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;cursor:pointer}
+/* ── Modo ordenador ── pantallas anchas: todo más compacto y más columnas (el tamaño lo ajusta encaja()) */
+body.pc main{max-width:1500px;padding:14px 22px 30px}
+body.pc h1{font-size:28px;margin:4px 0 12px}
+body.pc h2{margin:18px 0 10px}
+body.pc .back{min-height:44px;padding:4px 0}
+body.pc .tiles{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+body.pc .tile{min-height:0;padding:16px 18px;display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:4px;align-content:start;align-items:center}
+body.pc .tile .ic{grid-row:span 2;font-size:40px}
+body.pc .tile .tt{font-size:24px;line-height:1.15}
+body.pc .tile .ds{font-size:17px;grid-column:2}
+body.pc .tile .tag{grid-column:2;justify-self:start}
+body.pc .salas{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+body.pc .sala{min-height:92px;padding:10px 14px}
+body.pc .card{padding:14px 18px}
+body.pc form .f{margin-bottom:12px}
+body.pc .bar{margin-left:-22px;margin-right:-22px}
+body.pc .bar .in2{max-width:1500px}
+body.pc .aviso{margin-bottom:8px}
+body.pc .ibeScan{display:grid;grid-template-columns:1.3fr 1.3fr 1fr;gap:0 16px;align-items:start}
+body.pc [data-btalla]{min-height:48px!important}
+@media (min-width:1000px){body.pc .dest:has([data-btalla]){grid-template-columns:repeat(10,1fr)!important}}
+
 .inc .ib{flex:1}
 .inc .it{font-size:22px;font-weight:700}
 .inc .im{color:var(--muted);font-size:17px}
@@ -212,7 +234,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.33 · 22/12/2026";
+const APP_VERSION="3.34 · 22/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -936,9 +958,9 @@ function vIbe(){
       <div class="f"><label class="l" for="bCliente">Cliente <span class="req">*</span></label><input class="in" id="bCliente" list="bClientes" value="${esc(ed?ed.cliente:(f.cliente||""))}" autocapitalize="characters"><datalist id="bClientes">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></div>
       <div class="f"><label class="l" for="bFecha">Fecha</label><input class="in" type="date" id="bFecha" value="${esc(ed?ed.fecha:fecha)}" max="${today()}"></div>
     </div>
-    <div class="f"><label class="l" for="bEti">1 · Etiqueta (lote y nº de pieza)</label><input class="in bignum" id="bEti" inputmode="numeric" value="${ed?esc(ed.codigo||(ed.lote+ed.pieza)):""}" placeholder="Dispara a la etiqueta"><div class="meta" id="bEtiTxt" style="font-size:18px;min-height:24px">${ed?`Lote <b>${esc(ed.lote)}</b> · Pieza <b>${esc(ed.pieza)}</b>`:""}</div></div>
+    <div class="ibeScan"><div class="f"><label class="l" for="bEti">1 · Etiqueta (lote y nº de pieza)</label><input class="in bignum" id="bEti" inputmode="numeric" value="${ed?esc(ed.codigo||(ed.lote+ed.pieza)):""}" placeholder="Dispara a la etiqueta"><div class="meta" id="bEtiTxt" style="font-size:18px;min-height:24px">${ed?`Lote <b>${esc(ed.lote)}</b> · Pieza <b>${esc(ed.pieza)}</b>`:""}</div></div>
     <div class="f"><label class="l" for="bBrida">2 · Nº de brida</label><input class="in bignum" id="bBrida" inputmode="numeric" value="${ed?esc(ed.brida):""}" placeholder="Dispara a la brida"></div>
-    <div class="f"><label class="l" for="bPeso">3 · Peso (kg) y pulsa Intro</label><input class="in bignum" id="bPeso" inputmode="decimal" value="${ed&&ed.peso!=null?String(ed.peso).replace(".",","):""}"></div>
+    <div class="f"><label class="l" for="bPeso">3 · Peso (kg) y pulsa Intro</label><input class="in bignum" id="bPeso" inputmode="decimal" value="${ed&&ed.peso!=null?String(ed.peso).replace(".",","):""}"></div></div>
     <div class="ferr" id="e_ibe" style="font-size:18px"></div><div id="w_ibe" style="color:var(--warn,#b77900);font-weight:700"></div>
   </div></form>
   <div class="bar"><div class="in2">${ed?`<button class="btn big" id="bCancel">Cancelar</button><button class="btn danger big" id="bDel">Borrar</button>`:""}<button class="btn pri big" id="bSave">${ed?"Guardar cambios":"Guardar pieza"}</button></div></div>
@@ -1660,6 +1682,7 @@ function bindView(){
   const app = $("#app");
   app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go({name:b.dataset.go}));
   app.querySelectorAll("[data-volver]").forEach(b=>b.onclick=()=>go(view.from));
+  app.querySelectorAll("[data-tam]").forEach(b=>b.onclick=()=>{ try{ localStorage.setItem("appcalidad.tam",b.dataset.tam); }catch(e){} render(); });
   if(view.name==="entrada"){
     $("#nuevoLote").onclick=()=>{ draft={loteInterno:"",fechaEntrada:today(),proveedor:"",loteOrigen:"",albaran:"",dac:"",nPiezas:null,pesoTotal:null,prodConformes:"",docRevisada:"",cumpleEspec:"",aptoExport:"",destinoNoApto:"",responsable:RESP_DEF,hallazgos:""}; go({name:"loteForm"}); };
     app.querySelectorAll("[data-lote]").forEach(b=>b.onclick=()=>go({name:"lote",id:b.dataset.lote}));
@@ -2363,6 +2386,11 @@ function vAjustes(){
     </div>
     <button class="btn pri big" id="syncNow" style="margin-top:16px">⟳ Sincronizar ahora</button>
   </div>
+  <h2>Tamaño en pantalla</h2>
+  <div class="card">
+    <p style="margin-top:0">En el ordenador la app se hace más pequeña sola para que quepa más. Si en este equipo se ve demasiado grande o demasiado pequeña, elige otro tamaño (solo cambia en este equipo).</p>
+    <div class="chips">${TAMS.map(([k,t])=>`<button data-tam="${k}" class="${tamElegido()===k?"on":""}">${t}</button>`).join("")}</div>
+  </div>
   ${cfg?`<h2>Conectar otro dispositivo</h2>
   <div class="card">
     ${adminSesion()?`<p style="margin-top:0">Este enlace abre la app y la conecta con la hoja de una vez. Mándalo solo a dispositivos de la empresa: quien lo tenga puede ver y apuntar datos.</p>
@@ -2486,6 +2514,26 @@ async function exportXlsx(){
   setTimeout(()=>{ URL.revokeObjectURL(url); el.remove(); },3000);
   toast("Excel exportado");
 }
+
+/* ============ Modo ordenador ============
+   Automático: con pantalla ancha (ordenador) compacta y reduce el tamaño; en el inicio, lo justo para que quepa todo.
+   En el móvil y la tablet en vertical no cambia nada. Se puede fijar a mano en Ajustes (se guarda en este equipo). */
+const TAMS=[["auto","Automático"],["normal","Normal (grande)"],["comp","Compacto"],["mini","Muy compacto"]];
+function tamElegido(){ try{ return localStorage.getItem("appcalidad.tam")||"auto"; }catch(e){ return "auto"; } }
+function encaja(){
+  const b=document.body, m=tamElegido(), ancho=innerWidth>=1000, pon=z=>{ b.style.zoom=z===1?"":String(z); };
+  const cabe=()=>document.documentElement.scrollHeight<=innerHeight+1;
+  b.classList.remove("pc"); pon(1);
+  if(m==="normal"||(m==="auto"&&!ancho)) return;
+  b.classList.add("pc");
+  if(m==="comp"){ pon(.8); return; } if(m==="mini"){ pon(.67); return; }
+  pon(.85);
+  if(view.name==="home"&&!cabe()) for(let z=.82;z>=.6;z-=.03){ pon(+z.toFixed(2)); if(cabe()) return; }
+}
+const renderBase=render;
+render=function(){ renderBase(); encaja(); };
+let encT; addEventListener("resize",()=>{ clearTimeout(encT); encT=setTimeout(encaja,150); });
+document.fonts?.ready.then(()=>encaja());
 
 render();
 sync();
