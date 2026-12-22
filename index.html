@@ -207,11 +207,12 @@ const RESP_DEF = "CECILIO RODRIGUEZ";
 // Mataderos con el nombre exacto (listado de lotes del ERP). Los que se escriban con «Otro…» se añaden solos a la lista.
 const MATADEROS = ["ALGARRA Y ORTEGA, S.L.","ANIMEX FOOD Spolka","CARNES DE TERUEL, S.A.","CARNICA BATALLÉ, S.A.","CARNICAS CINCO VILLAS, S.A.U.","EMBUTIDOS EL ENEBRAL, S.A.","ESCORXADOR COMARCAL DEL MOIANES, S.A.","FRIGORIFICOS COSTA BRAVA, S.A.","FRISELVA, S.A.","INDUSTRIAS FRIGORIFICAS DEL LOURO, S.A.","LA COMARCA MEATS, S.L.U.","MATADERO FRIGORIFICO DE FUENTES EL NAVAZO, S.L.","MATADERO FRIGORIFICO DEL CARDONER, S.A.","PRODUCTOS MEDITERRANEOS ALIMENTARIOS, S.L."];
 const TIPOS = ["JAMON SIN PATA FINO", "JAMON SIN PATA SEMIGRASO", "JAMON SIN PATA GRASO", "JAMON SIN PATA DUROC", "JAMON SIN PATA ECOLOGICO", "JAMON SIN PATA CORTE \"V\"", "JAMON CON PATA CORTE \"V\" FINO", "JAMON CON PATA CORTE \"V\" SEMIGRASO", "JAMON CON PATA CORTE \"V\" GRASO", "JAMON CON PATA CORTE \"V\" DUROC", "JAMON CON PATA CORTE \"V\" POLONIA", "JAMON CON PATA CORTE \"V\" DUROC EXTRA", "JAMON CON PATA CORTE \"V\" DUROC EXTRA CAMPO", "JAMON CON PATA CORTE \"V\" ECOLOGICO", "JAMON PIEL Y PATA FINO", "JAMON PIEL Y PATA SEMIGRASO", "JAMON PIEL Y PATA GRASO", "JAMON PIEL Y PATA DUROC", "JAMON PIEL Y PATA DUROC SEMI", "JAMON PIEL Y PATA ECOLOGICO", "PALETA PIEL Y PATA FINA", "PALETA PIEL Y PATA SEMIGRASA", "PALETA PIEL Y PATA GRASA", "PALETA PIEL Y PATA DUROC", "JAMON DE CEBO IBERICO", "JAMON DE BELLOTA IBERICO", "PALETA DE CEBO IBERICA", "PALETA DE BELLOTA IBERICA", "PALETA DE CEBO DE CAMPO IBERICA", "PALETA CON PATA CORTE \"V\" FINA", "PALETA CON PATA CORTE \"V\" SEMIGRASA", "PALETA CON PATA CORTE \"V\" GRASA", "PALETA CON PATA CORTE \"V\" DUROC", "JAMON SPECK SIN PIEL", "JAMON CON PATA CORTE \"V\" NAB DUROC", "LOMO 50% DUROC CON PIEL"];
-const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen","Albarán/Factura","DAC","Nº piezas lote","Peso total lote (kg)","Lote de sal","Sal utilizada (kg)","Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación","Destino si no apto","Responsable","Hallazgos"];
+const LOTES_COLS = ["Lote interno","Fecha entrada","Proveedor","Lote de origen","Albarán/Factura","DAC","Nº piezas lote","Peso total lote (kg)","Lote de sal","Sal utilizada (kg)","Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación","Destino si no apto","Incidencia en recepción","Descripción incidencia","Responsable","Hallazgos"];
 const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso (kg)","Clasificación","Tª (ºC)","pH","Grasa","ETG","Observaciones"];
-const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"]];
+const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
+const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION = "3.31 · 22/12/2026";
+const APP_VERSION = "3.32 · 22/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -249,17 +250,17 @@ TABLAS["Cámaras llenas"]={ cab:["Sala","Fecha llena","Subir Tª y bajar HR desd
   ocultas:["ID app","Orden sala"], orden:[["Fecha llena",-1],["Orden sala",1]],
   fmt:{"Sala":"@","Fecha llena":"dd/mm/yyyy","Subir Tª y bajar HR desde":"dd/mm/yyyy","Fin adaptación":"dd/mm/yyyy","Fecha vaciada":"dd/mm/yyyy","Observaciones":"@"} };
 TABLAS._Config={ cab:["Clave","Valor","ID app"], k:"ID app", fmt:{"Clave":"@","Valor":"@","ID app":"@"} };
-TABLAS.Incidencias={ cab:["Fecha","Hora","Sala","Tipo","Descripción","Foto","Origen","ID app","Orden"], k:"ID app", ocultas:["ID app","Orden"], orden:[["Fecha",1],["Hora",1]],
-  fmt:{"Fecha":"dd/mm/yyyy","Hora":"@","Sala":"@","Tipo":"@","Descripción":"@","Foto":"@","Origen":"@"} };
+TABLAS.Incidencias={ cab:["Fecha","Hora","Sala","Tipo","Descripción","Foto","Origen","Lote","ID app","Orden"], k:"ID app", ocultas:["ID app","Orden"], orden:[["Fecha",1],["Hora",1]],
+  fmt:{"Fecha":"dd/mm/yyyy","Hora":"@","Sala":"@","Tipo":"@","Descripción":"@","Foto":"@","Origen":"@","Lote":"@"} };
 // Sal utilizada = piezas totales del lote / 64 × 700 kg
 const kgSal = n => (n==null||n==="") ? null : Math.round(n/64*700*100)/100;
 const dmy = f => f ? f.split("-").reverse().join("/") : "";
 const loteFila = l => ({"Lote interno":l.loteInterno,"Fecha entrada":dmy(l.fechaEntrada),"Proveedor":l.proveedor,"Lote de origen":l.loteOrigen,"Albarán/Factura":l.albaran,"DAC":l.dac,
   "Nº piezas lote":l.nPiezas,"Peso total lote (kg)":l.pesoTotal,"Lote de sal":l.loteSal||"","Sal utilizada (kg)":kgSal(l.nPiezas),"Productos revisados conformes":l.prodConformes,"Documentación revisada":l.docRevisada,"Cumple especificaciones":l.cumpleEspec,
-  "Apto exportación":l.aptoExport,"Destino si no apto":l.destinoNoApto,"Responsable":l.responsable||RESP_DEF,"Hallazgos":l.hallazgos,"ID app":l.id});
+  "Apto exportación":l.aptoExport,"Destino si no apto":l.destinoNoApto,"Incidencia en recepción":l.incRecep||"","Descripción incidencia":l.incRecep==="SI"?(l.incRecepTxt||""):"","Responsable":l.responsable||RESP_DEF,"Hallazgos":l.hallazgos,"ID app":l.id});
 const testFila = (l,t) => ({"Lote interno":l.loteInterno,"Fecha":dmy(t.fecha),"Nº testigo":t.n,"Nº pieza":t.pieza,"Tipo":t.tipo,"Peso (kg)":t.peso,"Clasificación":t.clas||"","Tª (ºC)":t.temp,"pH":t.ph,"Grasa":t.grasa,
   "ETG":t.etg,"Observaciones":t.obs,"ID testigo app":t.tid,"ID lote app":l.id});
-const incFila = (x,foto) => ({"Fecha":dmy(x.fecha),"Hora":x.hora,"Sala":x.salaNombre,"Tipo":x.tipo,"Descripción":x.nota,"Foto":foto,"Origen":"Incidencias","ID app":x.id,"Orden":x.orden});
+const incFila = (x,foto) => ({"Fecha":dmy(x.fecha),"Hora":x.hora,"Sala":x.salaNombre,"Tipo":x.tipo,"Descripción":x.nota,"Foto":foto,"Origen":x.loteId?"Recepción de jamón":"Incidencias","Lote":x.lote||"","ID app":x.id,"Orden":x.orden});
 const lectFila = x => ({"Fecha":dmy(x.fecha),"Sala":x.salaNombre,"Tª (ºC)":x.temp,"HR (%)":x.hr,"Horas funcionamiento":x.horas,"Estado":x.estado,"Incidencia":x.incidencia,"Hora registro":x.hora,"ID app":x.id,"Orden":x.orden});
 const SALAS = [
   ["SAL1","Cámara de salazón 1","Salazón 1","Salazón"],["SAL2","Cámara de salazón 2","Salazón 2","Salazón"],
@@ -271,6 +272,9 @@ const SALAS = [
 ].map((a,i)=>({c:a[0],n:a[1],s:a[2],g:a[3],o:i+1,horas:a[0].startsWith("PS")}))
  .sort((a,b)=>["Salazón","Post salado","Bodegas","Estufajes","Otras salas"].indexOf(a.g)-["Salazón","Post salado","Bodegas","Estufajes","Otras salas"].indexOf(b.g) || a.o-b.o);
 const SALA = Object.fromEntries(SALAS.map(x=>[x.c,x]));
+const REC = {c:"REC",n:"Recepción de jamón",s:"Recepción",g:"Otras salas",o:99,horas:false};
+SALA.REC = REC;
+const INC_SALAS = SALAS.concat([REC]);   // lugares para incidencias (Recepción no es una sala: sin ronda ni ubicación)
 const TALLAS = ["C","P","M","G","E","S","S1","S2","S3","S4"];
 const TALLA_N = {C:"Chico",P:"Pequeño",M:"Mediano",G:"Grande",E:"Exagerado",S:"Super",S1:"Super 1",S2:"Super 2",S3:"Super 3",S4:"Super 4"};
 const DESTINOS = SALAS.filter(x=>x.c!=="C3");
@@ -298,7 +302,7 @@ function avisosSal(){
   lotesVivos().forEach(l=>{ const u=ubicaciones(l); tallasDe(l).forEach(t=>{ const f=salidaSal(l,t,u[t]); if(f&&f<=lim){ const k=l.id+"|"+f+"|"+u[t].dest; (g[k]=g[k]||{l,f,sala:u[t].dest,tallas:[]}).tallas.push(t); } }); });
   return Object.values(g).sort((a,b)=>a.f.localeCompare(b.f));
 }
-const TIPOS_INC = ["Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
+const TIPOS_INC = ["Recepción de jamón","Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
 
 /* ============ Estado y almacenamiento local ============ */
 let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
@@ -568,11 +572,11 @@ function vInc(){
 }
 function vIncForm(){
   const d=draft, isNew=!state.inc[d.id]||state.inc[d.id].deleted;
-  const grupos=[...new Set(SALAS.map(x=>x.g))];
+  const grupos=[...new Set(INC_SALAS.map(x=>x.g))];
   if(isNew&&!d.salas) d.salas=d.sala?[d.sala]:[];
   const salasHTML = isNew ? `<div class="f"><label class="l">Salas afectadas <span class="req">*</span> <span class="muted" style="font-weight:500">· marca una o varias</span></label>
-      ${grupos.map(g=>`<div class="row" style="margin:12px 0 6px"><b class="grow" style="font-size:18px">${g}</b>${SALAS.filter(x=>x.g===g).length>1?`<button type="button" class="btn" data-ig="${esc(g)}" style="min-height:44px;font-size:16px;padding:4px 12px">Todas</button>`:""}</div>
-        <div class="dest">${SALAS.filter(x=>x.g===g).map(x=>`<button type="button" data-is="${x.c}" class="${d.salas.includes(x.c)?"on":""}">${esc(x.s)}</button>`).join("")}</div>`).join("")}
+      ${grupos.map(g=>`<div class="row" style="margin:12px 0 6px"><b class="grow" style="font-size:18px">${g}</b>${INC_SALAS.filter(x=>x.g===g).length>1?`<button type="button" class="btn" data-ig="${esc(g)}" style="min-height:44px;font-size:16px;padding:4px 12px">Todas</button>`:""}</div>
+        <div class="dest">${INC_SALAS.filter(x=>x.g===g).map(x=>`<button type="button" data-is="${x.c}" class="${d.salas.includes(x.c)?"on":""}">${esc(x.s)}</button>`).join("")}</div>`).join("")}
       <div class="ferr" id="e_isala"></div><p id="iCuenta" style="font-weight:700;margin:8px 0 0"></p></div>
     <div class="grid2">
       <div class="f"><label class="l" for="ifecha">Fecha</label><input class="in" type="date" id="ifecha" value="${esc(d.fecha)}"></div>
@@ -584,7 +588,7 @@ function vIncForm(){
     ${salasHTML}
     <div class="grid2" style="${isNew?"display:none":""}">
       <div class="f"><label class="l" for="isala">Sala <span class="req">*</span></label>
-        <select class="in" id="isala"><option value="">— Elige la sala —</option>${grupos.map(g=>`<optgroup label="${g}">${SALAS.filter(x=>x.g===g).map(x=>`<option value="${x.c}"${d.sala===x.c?" selected":""}>${esc(x.n)}</option>`).join("")}</optgroup>`).join("")}</select><div class="ferr" id="e_isala"></div></div>
+        <select class="in" id="isala"><option value="">— Elige la sala —</option>${grupos.map(g=>`<optgroup label="${g}">${INC_SALAS.filter(x=>x.g===g).map(x=>`<option value="${x.c}"${d.sala===x.c?" selected":""}>${esc(x.n)}</option>`).join("")}</optgroup>`).join("")}</select><div class="ferr" id="e_isala"></div></div>
       ${isNew?"":`<div class="f"><label class="l" for="ifecha">Fecha</label><input class="in" type="date" id="ifecha" value="${esc(d.fecha)}"></div>`}
     </div>
     <div class="f"><label class="l">Tipo de incidencia <span class="req">*</span></label>
@@ -619,7 +623,7 @@ async function saveIncVarias(){
   if(!d.tipo){ $("#e_itipo").textContent="Elige el tipo de incidencia"; bad=true; }
   if(!d.nota){ $("#inota").classList.add("err"); $("#e_inota").textContent="Describe brevemente la incidencia"; bad=true; }
   if(bad){ toast("Revisa los campos marcados"); return; }
-  const dias=diasIncs(d.fecha,d.hasta), salas=SALAS.filter(x=>d.salas.includes(x.c)), n=salas.length*dias.length;
+  const dias=diasIncs(d.fecha,d.hasta), salas=INC_SALAS.filter(x=>d.salas.includes(x.c)), n=salas.length*dias.length;
   if(n>1&&!await ask(`Se van a crear ${n} incidencias: ${salas.length} sala${salas.length>1?"s":""}${dias.length>1?` × ${dias.length} días (del ${fmtD(dias[0])} al ${fmtD(dias[dias.length-1])})`:` el ${fmtD(dias[0])}`}. ¿Continuar?`,"Crear")) return;
   const now=new Date(), hora=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
   let first=true;
@@ -715,7 +719,7 @@ function vLote(){
     return (ms.length?`<h2>Manteca dada</h2><div class="card">${ms.map(x=>`<div class="hist"><b>${fmtD(x.fecha)}</b> · ${x.tipo?esc(x.tipo)+" · ":""}Talla ${esc(x.talla)} · ${fmtN(x.piezas,0)} piezas</div>`).join("")}</div>`:"")+htmlSalidas(l); })()}
   <h2>Valoración final</h2>
   <div class="card">
-    ${YN.map(([k,q])=>`<div class="yn"><div class="q">${q}</div><div>${l[k]?`<span class="tag ${l[k]==="SI"?"ok":"bad"}" style="font-size:20px">${l[k]}</span>`:'<span class="tag warn">Pendiente</span>'}</div></div>`).join("")}
+    ${YN.map(([k,q])=>`<div class="yn"><div class="q">${q}</div><div>${l[k]?`<span class="tag ${(l[k]==="SI")!==YN_INV.includes(k)?"ok":"bad"}" style="font-size:20px">${l[k]}</span>`:'<span class="tag warn">Pendiente</span>'}</div></div>${k==="incRecep"&&l.incRecep==="SI"&&l.incRecepTxt?`<div class="yn"><div class="q">Incidencia</div><div>${esc(l.incRecepTxt)}</div></div>`:""}`).join("")}
     ${l.aptoExport==="NO"?`<div class="yn"><div class="q">Destino si no apto</div><div>${esc(l.destinoNoApto)||"—"}</div></div>`:""}
     <div class="yn"><div class="q">Responsable</div><div>${esc(l.responsable)}</div></div>
     ${l.hallazgos?`<div class="yn"><div class="q">Hallazgos</div><div>${esc(l.hallazgos)}</div></div>`:""}
@@ -1318,6 +1322,7 @@ function vTraz(){
   return cab+`
   <div class="card kv">
     <div><span>Entrada</span><b>${l.fechaEntrada?fmtD(l.fechaEntrada):"—"}${l.anterior?" (lote anterior)":""}</b></div>
+    ${l.incRecep==="SI"&&l.incRecepTxt?`<div style="grid-column:1/-1"><span>Incidencia en recepción</span><b style="color:var(--bad)">${esc(l.incRecepTxt)}</b></div>`:""}
     ${l.proveedor?`<div><span>Proveedor</span><b>${esc(l.proveedor)}</b></div>`:""}
     ${l.nPiezas!=null?`<div><span>Piezas del lote</span><b>${fmtN(l.nPiezas,0)}</b></div>`:""}
     ${l.aptoExport?`<div><span>Apto exportación</span><b>${esc(l.aptoExport)}</b></div>`:""}
@@ -1521,7 +1526,7 @@ function vLoteForm(){
   const d = draft, isNew = !view.id;
   const provs = [...new Set(MATADEROS.concat(lotesVivos().map(l=>(l.proveedor||"").trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,"es"));
   const provOtro = d.provOtro || (d.proveedor && !provs.includes(d.proveedor));
-  const seg = k => `<div class="seg" data-seg="${k}"><button type="button" class="si ${d[k]==="SI"?"on":""}" data-v="SI">SI</button><button type="button" class="no ${d[k]==="NO"?"on":""}" data-v="NO">NO</button></div>`;
+  const seg = k => { const inv=YN_INV.includes(k); return `<div class="seg" data-seg="${k}"><button type="button" class="${inv?"no":"si"} ${d[k]==="SI"?"on":""}" data-v="SI">SI</button><button type="button" class="${inv?"si":"no"} ${d[k]==="NO"?"on":""}" data-v="NO">NO</button></div>`; };
   return `<button class="back" id="cancel">← ${isNew?"Cancelar":"Volver sin guardar"}</button>
   <h1>${isNew?"Nuevo lote":(d.convertir?"Completar lote ":"Editar lote ")+esc(d.loteInterno)}</h1>
   ${d.convertir?`<p class="muted" style="margin-top:-6px">Lote anterior a la app. Las observaciones que tenía están en «Hallazgos».</p>`:""}
@@ -1553,8 +1558,9 @@ function vLoteForm(){
     </div>
     <h2>Valoración final <span class="muted" style="font-size:18px;font-weight:500">(puedes completarla al terminar los testigos)</span></h2>
     <div class="card">
-      ${YN.map(([k,q])=>`<div class="yn"><div class="q">${q}</div>${seg(k)}</div>`).join("")}
-      <div class="f" id="destBox" style="margin-top:14px;${d.aptoExport==="NO"?"":"display:none"}"><label class="l" for="destinoNoApto">Destino si no apto</label><input class="in" id="destinoNoApto" value="${esc(d.destinoNoApto)}"></div>
+      ${YN.map(([k,q])=>`<div class="yn"><div class="q">${q}</div>${seg(k)}</div>${k==="aptoExport"?`<div class="f" id="destBox" style="margin-top:14px;${d.aptoExport==="NO"?"":"display:none"}"><label class="l" for="destinoNoApto">Destino si no apto</label><input class="in" id="destinoNoApto" value="${esc(d.destinoNoApto)}"></div>`:""}`).join("")}
+      <div class="f" id="incBox" style="margin-top:14px;${d.incRecep==="SI"?"":"display:none"}"><label class="l" for="incRecepTxt">Describe la incidencia <span class="req">*</span></label><textarea class="in" id="incRecepTxt" placeholder="Qué ha pasado en la recepción">${esc(d.incRecepTxt||"")}</textarea><div class="ferr" id="e_incRecepTxt"></div>
+        <p class="muted" style="font-size:15px;margin:6px 0 0">Se creará también en Incidencias (Recepción), donde puedes añadir una foto.</p></div>
       <div class="f" style="margin-top:14px"><label class="l" for="responsable">Responsable</label><input class="in" id="responsable" value="${esc(d.responsable)}"></div>
       <div class="f"><label class="l" for="hallazgos">Hallazgos</label><textarea class="in" id="hallazgos">${esc(d.hallazgos)}</textarea></div>
     </div>
@@ -1636,6 +1642,7 @@ function bindView(){
       const k=s.dataset.seg; draft[k] = draft[k]===b.dataset.v ? "" : b.dataset.v;
       s.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x.dataset.v===draft[k]));
       if(k==="aptoExport") $("#destBox").style.display = draft[k]==="NO"?"":"none";
+      if(k==="incRecep"){ $("#incBox").style.display = draft[k]==="SI"?"":"none"; if(draft[k]==="SI") setTimeout(()=>{ const t=$("#incRecepTxt"); t&&t.focus(); },50); }
     }));
     $("#f").onsubmit=e=>e.preventDefault();
   }
@@ -1947,11 +1954,11 @@ function bindView(){
     $("#ifoto").onchange=async e=>{ const file=e.target.files&&e.target.files[0]; if(!file) return;
       try{ toast("Preparando foto…"); draft.fotoData=await comprimir(file); draft.quitarFoto=false; pintarFoto(); }catch(err){ toast("No se pudo leer la foto"); } e.target.value=""; };
     $("#iSave").onclick=saveInc;
-    if(draft.salas){ const cuenta=()=>{ const c=$("#iCuenta"); if(c) c.textContent=draft.salas.length?`${draft.salas.length} sala${draft.salas.length>1?"s":""} marcada${draft.salas.length>1?"s":""}: ${SALAS.filter(x=>draft.salas.includes(x.c)).map(x=>x.s).join(", ")}`:""; };
+    if(draft.salas){ const cuenta=()=>{ const c=$("#iCuenta"); if(c) c.textContent=draft.salas.length?`${draft.salas.length} sala${draft.salas.length>1?"s":""} marcada${draft.salas.length>1?"s":""}: ${INC_SALAS.filter(x=>draft.salas.includes(x.c)).map(x=>x.s).join(", ")}`:""; };
       const pinta=()=>{ app.querySelectorAll("[data-is]").forEach(b=>b.classList.toggle("on",draft.salas.includes(b.dataset.is)));
-        app.querySelectorAll("[data-ig]").forEach(b=>{ const all=SALAS.filter(x=>x.g===b.dataset.ig).every(x=>draft.salas.includes(x.c)); b.textContent=all?"Ninguna":"Todas"; b.classList.toggle("pri",all); }); cuenta(); };
+        app.querySelectorAll("[data-ig]").forEach(b=>{ const all=INC_SALAS.filter(x=>x.g===b.dataset.ig).every(x=>draft.salas.includes(x.c)); b.textContent=all?"Ninguna":"Todas"; b.classList.toggle("pri",all); }); cuenta(); };
       app.querySelectorAll("[data-is]").forEach(b=>b.onclick=()=>{ const c=b.dataset.is; draft.salas=draft.salas.includes(c)?draft.salas.filter(x=>x!==c):draft.salas.concat([c]); $("#e_isala").textContent=""; pinta(); });
-      app.querySelectorAll("[data-ig]").forEach(b=>b.onclick=()=>{ const cs=SALAS.filter(x=>x.g===b.dataset.ig).map(x=>x.c), all=cs.every(c=>draft.salas.includes(c));
+      app.querySelectorAll("[data-ig]").forEach(b=>b.onclick=()=>{ const cs=INC_SALAS.filter(x=>x.g===b.dataset.ig).map(x=>x.c), all=cs.every(c=>draft.salas.includes(c));
         draft.salas = all ? draft.salas.filter(c=>!cs.includes(c)) : [...new Set(draft.salas.concat(cs))]; $("#e_isala").textContent=""; pinta(); });
       pinta(); }
     const del=$("#delInc"); if(del) del.onclick=async()=>{ if(await ask("¿Borrar esta incidencia?","Borrar")){ await fotosDB.del(draft.id);
@@ -1991,13 +1998,23 @@ function numField(id, opts={}){
   return {v};
 }
 
+// La incidencia de recepción del lote vive también en Incidencias (id fijo REC_<id lote>, sin duplicados)
+function incRecepcion(l){ const id="REC_"+l.id, prev=state.inc[id];
+  if(l.incRecep==="SI"&&l.incRecepTxt){ const nota="Lote "+l.loteInterno+": "+l.incRecepTxt, fecha=l.fechaEntrada||today();
+    if(prev&&!prev.deleted&&prev.nota===nota&&prev.fecha===fecha) return;
+    const n=new Date(), hora=prev&&prev.hora||(String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"));
+    commitInc(Object.assign({},prev||{},{id,fecha,hora,sala:"REC",salaNombre:REC.n,orden:REC.o,tipo:"Recepción de jamón",nota,lote:l.loteInterno,loteId:l.id,foto:prev?prev.foto:false,fotoUrl:prev?prev.fotoUrl:"",deleted:false})); }
+  else if(prev&&!prev.deleted) commitInc(Object.assign({},prev,{deleted:true})); }
 function saveLote(){
   const d=draft; const g=id=>$("#"+id).value.trim();
   d.loteInterno=g("loteInterno"); d.fechaEntrada=g("fechaEntrada"); d.proveedor=g("proveedor").replace(/\s+/g," "); delete d.provOtro; d.loteOrigen=g("loteOrigen"); d.albaran=g("albaran"); d.dac=g("dac");
-  d.destinoNoApto = d.aptoExport==="NO" ? g("destinoNoApto") : ""; d.responsable=g("responsable")||RESP_DEF; d.hallazgos=g("hallazgos");
+  d.destinoNoApto = d.aptoExport==="NO" ? g("destinoNoApto") : "";
+  d.incRecepTxt = d.incRecep==="SI" ? g("incRecepTxt") : ""; d.responsable=g("responsable")||RESP_DEF; d.hallazgos=g("hallazgos");
   let bad=false;
   const li=$("#loteInterno"), eli=$("#e_loteInterno"); li.classList.remove("err"); eli.textContent="";
   if(!d.loteInterno){ li.classList.add("err"); eli.textContent="El lote interno es obligatorio"; bad=true; }
+  const it=$("#incRecepTxt"), eit=$("#e_incRecepTxt"); if(it){ it.classList.remove("err"); eit.textContent=""; }
+  if(d.incRecep==="SI"&&!d.incRecepTxt){ it.classList.add("err"); eit.textContent="Escribe la incidencia o marca NO"; bad=true; }
   else if(lotesVivos().some(l=>l.id!==view.id && normLI(l.loteInterno)===normLI(d.loteInterno))){ li.classList.add("err"); eli.textContent="Ya existe un lote con ese nombre"; bad=true; }
   if(!d.fechaEntrada){ $("#fechaEntrada").classList.add("err"); bad=true; }
   const np=numField("nPiezas",{int:true,min:0}), pt=numField("pesoTotal",{min:0});
@@ -2010,6 +2027,7 @@ function saveLote(){
     delete lote.convertir; }
   else { lote=Object.assign({id:uid(), createdAt:Date.now(), testigos:[], deleted:false}, d); }
   commit(lote);
+  incRecepcion(lote);
   toast(view.id?"Lote guardado":"Lote creado");
   if(view.id) go({name:"lote",id:lote.id}); else openTest(lote);
 }
@@ -2066,7 +2084,7 @@ function desdeServidor(datos){
   objetos(datos.Lotes).forEach(r=>{ const id=sv(r["ID app"]); if(!id) return;
     lotes[id]={id,loteInterno:sv(r["Lote interno"]),fechaEntrada:sv(r["Fecha entrada"]),proveedor:sv(r["Proveedor"]),loteOrigen:sv(r["Lote de origen"]),albaran:sv(r["Albarán/Factura"]),
       dac:sv(r["DAC"]),nPiezas:nv(r["Nº piezas lote"]),pesoTotal:nv(r["Peso total lote (kg)"]),loteSal:sv(r["Lote de sal"]),prodConformes:sv(r["Productos revisados conformes"]),docRevisada:sv(r["Documentación revisada"]),
-      cumpleEspec:sv(r["Cumple especificaciones"]),aptoExport:sv(r["Apto exportación"]),destinoNoApto:sv(r["Destino si no apto"]),responsable:sv(r["Responsable"]),hallazgos:sv(r["Hallazgos"]),testigos:[]}; });
+      cumpleEspec:sv(r["Cumple especificaciones"]),aptoExport:sv(r["Apto exportación"]),destinoNoApto:sv(r["Destino si no apto"]),incRecep:sv(r["Incidencia en recepción"]),incRecepTxt:sv(r["Descripción incidencia"]),responsable:sv(r["Responsable"]),hallazgos:sv(r["Hallazgos"]),testigos:[]}; });
   objetos(datos.Testigos).forEach(r=>{ const l=lotes[sv(r["ID lote app"])], tid=sv(r["ID testigo app"]); if(!l||!tid) return;
     l.testigos.push({tid,n:sv(r["Nº testigo"]),fecha:sv(r["Fecha"]),pieza:sv(r["Nº pieza"]),tipo:sv(r["Tipo"]),peso:nv(r["Peso (kg)"]),clas:sv(r["Clasificación"]),temp:nv(r["Tª (ºC)"]),ph:nv(r["pH"]),
       grasa:nv(r["Grasa"]),etg:sv(r["ETG"]),obs:sv(r["Observaciones"])}); });
@@ -2084,8 +2102,8 @@ function desdeServidor(datos){
   const lects=objetos(datos.Temperaturas).map(r=>{ const id=sv(r["ID app"]); return id&&{id,fecha:sv(r["Fecha"]),sala:id.split("_")[1]||"",salaNombre:sv(r["Sala"]),temp:nv(r["Tª (ºC)"]),
       hr:nv(r["HR (%)"]),horas:nv(r["Horas funcionamiento"]),estado:sv(r["Estado"]),incidencia:sv(r["Incidencia"]),hora:sv(r["Hora registro"]),orden:nv(r["Orden"])}; }).filter(Boolean);
   const incs=objetos(datos.Incidencias).filter(r=>sv(r["Origen"])!=="Ronda de temperaturas").map(r=>{ const id=sv(r["ID app"]); if(!id) return null;
-    const sc=SALAS.find(x=>x.n===sv(r["Sala"])); const u=sv(r["Foto"]);
-    return {id,fecha:sv(r["Fecha"]),hora:sv(r["Hora"]),sala:sc?sc.c:"",salaNombre:sv(r["Sala"]),orden:nv(r["Orden"]),tipo:sv(r["Tipo"]),nota:sv(r["Descripción"]),
+    const sc=INC_SALAS.find(x=>x.n===sv(r["Sala"])); const u=sv(r["Foto"]);
+    return {id,fecha:sv(r["Fecha"]),hora:sv(r["Hora"]),sala:sc?sc.c:"",salaNombre:sv(r["Sala"]),orden:nv(r["Orden"]),tipo:sv(r["Tipo"]),nota:sv(r["Descripción"]),lote:sv(r["Lote"]),loteId:/^REC_/.test(id)?id.slice(4):"",
       fotoUrl:/^https?:/.test(u)?u:"",foto:/^https?:/.test(u)}; }).filter(Boolean);
   const mants=objetos(datos.Manteca).map(r=>{ const id=sv(r["ID app"]); return id&&{id,fecha:sv(r["Fecha"]),lote:sv(r["Lote"]),tipo:sv(r["Tipo"]),loteId:sv(r["ID lote"]),talla:sv(r["Talla"]),
     piezas:nv(r["Nº piezas"]),hora:sv(r["Hora registro"])}; }).filter(Boolean);
