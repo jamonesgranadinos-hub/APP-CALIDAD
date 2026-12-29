@@ -91,6 +91,15 @@ select.in{font-size:20px;font-weight:600}
 input.in:focus,textarea.in:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-l)}
 input.in.err{border-color:var(--bad);background:var(--bad-l)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.grid2>*{min-width:0}
+/* Campos de fecha: en el iPhone (Safari) salen centrados, con otra altura y más anchos que su casilla */
+input[type=date].in{display:block;min-width:0;max-width:100%}
+@supports (-webkit-touch-callout:none){
+  input[type=date].in{-webkit-appearance:none;appearance:none;height:64px;line-height:1.2;text-align:left;padding:0 16px}
+  input[type=date].in::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.2em}
+  input[type=date].in::-webkit-datetime-edit{padding:0}
+  .row input[type=date].in{flex:1;width:auto}
+}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 18px}
 @media (max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
 .seg{display:flex;gap:10px}
@@ -234,7 +243,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.36 · 29/12/2026";
+const APP_VERSION="3.37 · 29/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
