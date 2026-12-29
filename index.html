@@ -234,7 +234,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.35 · 29/12/2026";
+const APP_VERSION="3.36 · 29/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1037,7 +1037,16 @@ const PEND = "Pendiente de contar";
 const FASES_AUTO = ["Salazón","Post salado"];
 const AUTO_SALAS = SALAS.filter(x=>FASES_AUTO.includes(x.g));
 // Existencias que la app ya conoce por los movimientos: salazón, post salado y lo pendiente de ubicar
-function lineasAuto(){ const r=[], contado=new Set(invLineas().map(y=>y.sala+"|"+normLI(y.lote)+"|"+(y.tipo||"")));
+// Lo contado manda: una talla de un lote (o el lote entero si se contó «Sin talla») que ya está en el recuento
+// no se suma también desde la app, esté donde esté según Ubicación de lotes. Lo que se quita queda en r.quitados para avisar.
+function lineasAuto(todas){ const r=[], quit=[], man=invLineas(), contado=new Set(man.map(y=>y.sala+"|"+normLI(y.lote)+"|"+(y.tipo||"")));
+  const conT=new Set(), conSin=new Set(), conL=new Set();
+  man.forEach(y=>{ const L=normLI(y.lote), T=y.tipo||""; conL.add(L); if(y.talla===SIN_T){ conSin.add(L+"|"+T); conSin.add(L+"|*"); } else { conT.add(L+"|"+T+"|"+y.talla); conT.add(L+"|*|"+y.talla); } });
+  const cubre=x=>{ const L=normLI(x.lote), T=x.tipo||"";
+    if(x.talla==="Sin clasificar") return conL.has(L);
+    if(conT.has(L+"|"+T+"|"+x.talla)||conT.has(L+"||"+x.talla)||(!T&&conT.has(L+"|*|"+x.talla))) return true;
+    return conSin.has(L+"|"+T)||conSin.has(L+"|")||(!T&&conSin.has(L+"|*")); };
+  r.push=function(x){ if(!todas&&cubre(x)) quit.push(x); else Array.prototype.push.call(r,x); };
   lotesVivos().forEach(l=>{ const u=ubicaciones(l), pm=(l.pesoTotal>0&&l.nPiezas>0)?Math.round(l.pesoTotal/l.nPiezas*100)/100:null, ks=tallasDe(l);
     const base={auto:true,loteId:l.id,lote:l.loteInterno,pesoMedio:pm};
     if(!ks.length){ if(!l.anterior&&l.nPiezas>0) r.push(Object.assign({},base,{fase:"Sin ubicar",sala:"",tipo:"",talla:"Sin clasificar",piezas:l.nPiezas})); return; }
@@ -1046,11 +1055,12 @@ function lineasAuto(){ const r=[], contado=new Set(invLineas().map(y=>y.sala+"|"
       else if(!d) r.push(Object.assign({},base,{fase:"Sin ubicar",sala:"",tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n}));
       // en bodega/estufaje según Ubicación de lotes y todavía sin contar en este inventario
       else if((g==="Bodegas"||g==="Estufajes")&&!contado.has(d+"|"+normLI(l.loteInterno)+"|"+kTipo(k))&&!contado.has(d+"|"+normLI(l.loteInterno)+"|")) r.push(Object.assign({},base,{fase:PEND,sala:d,tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n})); }); });
-  return r; }
+  delete r.push; r.quitados=quit; return r; }
 const faseDe = x => x.auto ? x.fase : (SALA[x.sala]?SALA[x.sala].g:"Bodegas");
-// lote contado en bodega/estufaje que según la app sigue en salazón o post salado
-function dobles(auto){ const enApp={}; (auto||lineasAuto()).filter(x=>FASES_AUTO.includes(x.fase)).forEach(x=>{ const k=normLI(x.lote); (enApp[k]=enApp[k]||new Set()).add(x.sala); });
-  const r={}; invLineas().forEach(y=>{ const k=normLI(y.lote); if(enApp[k]) r[k]=[...enApp[k]]; }); return r; }
+// lote contado cuya ubicación en la app es otra: lo de la app no se suma (no se duplica); se avisa para corregir la ubicación
+function dobles(auto){ const r={}; ((auto||lineasAuto()).quitados||[]).forEach(x=>{ const k=normLI(x.lote); const o=(r[k]=r[k]||{salas:new Set(),p:0}); o.salas.add(x.sala||"SINU"); o.p+=x.piezas||0; });
+  Object.keys(r).forEach(k=>r[k]={salas:[...r[k].salas],p:r[k].p}); return r; }
+const salaOSinU = c => c==="SINU" ? "sin ubicar" : salaCorta(c);
 const kgTxt = t => t.k||!t.sinPeso ? fmtN(t.k,2)+" kg"+(t.sinPeso?` <span class="tag warn">${fmtN(t.sinPeso,0)} pzs sin peso</span>`:"") : `<span class="tag warn">sin peso medio</span>`;
 
 function vInvLogin(){
@@ -1117,7 +1127,7 @@ function vInv(){
     ${porFase.map(o=>`<tr><td><b>${o.f}</b><br><span class="muted" style="font-size:14px">${o.f===PEND?"En Ubicación de lotes, sin contar":(FASES_AUTO.includes(o.f)||o.f==="Sin ubicar"?"De la app":"Contado")}</span></td><td class="num">${fmtN(o.t.p,0)}</td><td class="num">${o.t.p?fmtN(o.t.k,0):"—"}${o.t.sinPeso?`<br><span class="tag warn" style="font-size:13px">${fmtN(o.t.sinPeso,0)} sin peso</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>
   ${nSal||nResto?`<div class="card"><b>Salidas por deshuesado, bajas y ventas de ibéricos</b><br>${fmtN(nSal,0)} piezas ya restadas del total disponible.${nResto?`<br><span style="color:var(--bad)">⚠ ${fmtN(nResto,0)} piezas de salidas no tenían existencias en ese lote, tipo y talla: revisa el recuento.</span>`:""}</div>`:""}
-  ${nDob?`<div class="card" style="border-color:var(--bad);background:var(--bad-bg,#fdecee)"><b>⚠ Posible doble conteo</b><br>${Object.keys(dob).map(k=>`Lote ${esc(k)}: contado en bodega/estufaje y en la app sigue en ${dob[k].map(salaCorta).join(", ")}`).join("<br>")}<p class="muted" style="margin:8px 0 0;font-size:16px">Si ya salió de ahí, corrige su ubicación en la APP CALIDAD (toca la cámara de abajo y el lote).</p></div>`:""}
+  ${nDob?`<div class="card" style="border-color:var(--warn,#d9a400)"><b>Contado en otro sitio del que dice la app (no se suma dos veces)</b><br>${Object.keys(dob).sort().map(k=>`Lote ${esc(k)}: la app lo tenía en ${dob[k].salas.map(salaOSinU).join(", ")} (${fmtN(dob[k].p,0)} pzs). Se usa solo el recuento.`).join("<br>")}<p class="muted" style="margin:8px 0 0;font-size:16px">Para dejar bien su ubicación, pulsa «Pasar a la APP CALIDAD» en el lote (más abajo). Si de verdad queda parte del lote en esa cámara, cuéntala también.</p></div>`:""}
   <h2>Salazón y post salado <span class="muted" style="font-size:17px;font-weight:500">· automático</span></h2>
   <div class="salas">${AUTO_SALAS.map(tileAuto).join("")}</div>
   ${sinU.length?`<button class="card" data-iauto="SINU" style="width:100%;text-align:left;margin-top:12px;border-color:var(--warn,#d9a400)"><b>Sin ubicar en la app: ${fmtN(sumar(sinU).p,0)} piezas</b><br><span class="muted">Lotes o tallas sin cámara asignada. Toca para revisarlos.</span></button>`:""}
@@ -1128,7 +1138,7 @@ function vInv(){
   ${Object.keys(lotes).length?`<div class="list">${Object.keys(lotes).sort().map(lt=>{ const xs=lotes[lt], t=sumar(xs), mm=xs.filter(x=>!x.auto), enCal=loteDeNombre(lt);
     const fs=FASES.map(f=>{ const ys=xs.filter(x=>faseDe(x)===f); if(!ys.length) return ""; const sl=[...new Set(ys.map(y=>y.sala).filter(Boolean))];
       return `<div class="meta">${f}${sl.length?" ("+sl.map(salaCorta).join(", ")+")":""}: <b>${fmtN(sumar(ys).p,0)}</b> pzs</div>`; }).join("");
-    return `<div class="card"${dob[lt]?' style="border-color:var(--bad)"':""}><div style="font-size:22px;font-weight:700;font-family:var(--display)">Lote ${esc(lt)}${dob[lt]?' <span class="tag bad">doble conteo?</span>':""}</div>
+    return `<div class="card"${dob[lt]?' style="border-color:var(--warn,#d9a400)"':""}><div style="font-size:22px;font-weight:700;font-family:var(--display)">Lote ${esc(lt)}${dob[lt]?' <span class="tag warn">revisar ubicación</span>':""}</div>
       <div class="meta">${[...new Set(xs.map(x=>x.tipo).filter(Boolean))].map(esc).join(" · ")||"Sin tipo"}</div>
       ${fs}
       <div style="margin:4px 0 ${mm.length?12:0}px"><b style="font-size:20px">${fmtN(t.p,0)}</b> <span class="muted">piezas ·</span> <b>${kgTxt(t)}</b></div>
@@ -1204,7 +1214,7 @@ function vInvForm(){
   </form>
   <div class="bar"><div class="in2">${d.editando?"":`<button class="btn big" id="vNext">Guardar y otro lote</button>`}<button class="btn pri big" id="vSave">Guardar</button></div></div>`;
 }
-const salasApp = lote => [...new Set(lineasAuto().filter(x=>FASES_AUTO.includes(x.fase)&&normLI(x.lote)===normLI(lote)).map(x=>x.sala))];
+const salasApp = lote => [...new Set(lineasAuto(true).filter(x=>FASES_AUTO.includes(x.fase)&&normLI(x.lote)===normLI(lote)).map(x=>x.sala))];
 function guardarInv(seguir){
   const d=draft; d.lote=$("#vLote").value.trim().toUpperCase(); d.fecha=$("#vFecha").value||today(); d.tipo=$("#vTipo").value;
   let bad=false; $("#e_vLote").textContent=""; $("#e_vT").textContent="";
