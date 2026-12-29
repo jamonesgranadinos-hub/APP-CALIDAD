@@ -234,7 +234,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.34 · 22/12/2026";
+const APP_VERSION="3.35 · 29/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1000,7 +1000,10 @@ function aplicarSalidas(ls){
     grupos[k].forEach(s=>{ let q=s.piezas;
       // anterior a todos los recuentos de ese lote y talla (y sin nada en la app): el recuento ya la tiene en cuenta
       if(ys.length&&ys.every(y=>!y.auto&&y.fecha&&s.fecha<y.fecha)) return;
-      for(const y of ys){ if(q<=0) break; if(!y.auto&&y.fecha&&s.fecha<y.fecha) continue; const d=Math.min(q,y.piezas||0); y.piezas=(y.piezas||0)-d; y.salidas=(y.salidas||0)+d; q-=d; }
+      // orden: recuento de esa talla → recuento «Sin talla» del mismo lote y tipo → lo que dice la app
+      const k0=k.slice(0,k.lastIndexOf("|")), zs=out.filter(x=>x.talla===SIN_T&&normLI(x.lote)+"|"+(x.tipo||"")===k0);
+      if(!ys.length&&zs.length&&zs.every(y=>y.fecha&&s.fecha<y.fecha)) return;
+      for(const y of ys.filter(y=>!y.auto).concat(zs,ys.filter(y=>y.auto))){ if(q<=0) break; if(!y.auto&&y.fecha&&s.fecha<y.fecha) continue; const d=Math.min(q,y.piezas||0); y.piezas=(y.piezas||0)-d; y.salidas=(y.salidas||0)+d; q-=d; }
       if(q>0) resto[k]=(resto[k]||0)+q; }); });
   out.resto=resto; return out;
 }
@@ -1025,6 +1028,10 @@ const kgLinea = x => (x.piezas!=null&&x.pesoMedio!=null) ? Math.round(x.piezas*x
 function sumar(ls){ let p=0,k=0,sinPeso=0; ls.forEach(x=>{ p+=x.piezas||0; const kk=kgLinea(x); if(kk==null) sinPeso+=x.piezas||0; else k+=kk; }); return {p,k:Math.round(k*100)/100,sinPeso}; }
 function commitInv(x){ x.updatedAt=Date.now(); state.inv[x.id]=x; state.pendV[x.id]=true; persist(); updateSync(); sync(); }
 const PALET = 60;
+// Lotes antiguos que no se pueden separar por tallas: se cuentan con una sola línea «Sin talla»
+const SIN_T = "Sin talla";
+const tOrd = t => t===SIN_T ? 99 : TALLAS.indexOf(t);
+const tallasForm = () => draft&&draft.modo==="total" ? [SIN_T] : TALLAS;
 const FASES = ["Salazón","Post salado","Sin ubicar","Bodegas","Estufajes","Pendiente de contar"];
 const PEND = "Pendiente de contar";
 const FASES_AUTO = ["Salazón","Post salado"];
@@ -1038,7 +1045,7 @@ function lineasAuto(){ const r=[], contado=new Set(invLineas().map(y=>y.sala+"|"
       if(FASES_AUTO.includes(g)) r.push(Object.assign({},base,{fase:g,sala:d,tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n}));
       else if(!d) r.push(Object.assign({},base,{fase:"Sin ubicar",sala:"",tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n}));
       // en bodega/estufaje según Ubicación de lotes y todavía sin contar en este inventario
-      else if((g==="Bodegas"||g==="Estufajes")&&!contado.has(d+"|"+normLI(l.loteInterno)+"|"+kTipo(k))) r.push(Object.assign({},base,{fase:PEND,sala:d,tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n})); }); });
+      else if((g==="Bodegas"||g==="Estufajes")&&!contado.has(d+"|"+normLI(l.loteInterno)+"|"+kTipo(k))&&!contado.has(d+"|"+normLI(l.loteInterno)+"|")) r.push(Object.assign({},base,{fase:PEND,sala:d,tipo:kTipo(k),talla:kTalla(k),piezas:l.tallas[k].n})); }); });
   return r; }
 const faseDe = x => x.auto ? x.fase : (SALA[x.sala]?SALA[x.sala].g:"Bodegas");
 // lote contado en bodega/estufaje que según la app sigue en salazón o post salado
@@ -1163,7 +1170,7 @@ function vInvSala(){
     <button class="btn pri" id="invPendTodo" style="width:100%;margin-top:6px">Pasar ${npg>1?"todos":"el lote"} al recuento tal cual</button>
   </div>`:""}
   <button class="btn ${npg?"":"pri"} big" id="invAdd" style="margin-bottom:14px;width:100%">＋ Añadir lote</button>
-  ${Object.keys(g).length?`<div class="list">${Object.keys(g).sort().map(k=>{ const xs=g[k].slice().sort((a,b)=>TALLAS.indexOf(a.talla)-TALLAS.indexOf(b.talla)), tt=sumar(xs);
+  ${Object.keys(g).length?`<div class="list">${Object.keys(g).sort().map(k=>{ const xs=g[k].slice().sort((a,b)=>tOrd(a.talla)-tOrd(b.talla)), tt=sumar(xs);
     return `<button class="card" data-igrp="${esc(k)}" style="text-align:left;width:100%;cursor:pointer">
       <div style="font-size:22px;font-weight:700;font-family:var(--display)">Lote ${esc(xs[0].lote)}${xs.some(y=>state.pendV[y.id])?'<span class="dot" title="Pendiente de enviar"></span>':""}</div><div class="meta">${esc(xs[0].tipo||"Sin tipo")}</div>
       <div style="margin-top:4px"><b style="font-size:20px">${fmtN(tt.p,0)}</b> <span class="muted">piezas ·</span> <b>${kgTxt(tt)}</b></div>
@@ -1185,9 +1192,12 @@ function vInvForm(){
     </div>
     <div class="f"><label class="l" for="vTipo">Tipo de producto</label><select class="in" id="vTipo"><option value="">— Sin especificar —</option>${TIPOS.concat(d.tipo&&!TIPOS.includes(d.tipo)?[d.tipo]:[]).map(t=>`<option value="${esc(t)}"${d.tipo===t?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <div id="vDob"></div>
-    <p class="muted" style="margin:0 0 10px;font-size:16px">Palets de ${PALET} piezas. Si un palet no está completo, sus piezas van en «Sueltas».</p>
-    <div class="tgrid" style="grid-template-columns:48px 1fr 1fr 1.15fr;gap:8px 8px"><div class="th" style="text-align:center">Talla</div><div class="th">Palets</div><div class="th">Sueltas</div><div class="th">Peso medio (kg)</div>
-    ${TALLAS.map(t=>`<div class="tl">${t}</div><input class="in" data-vl="${t}" inputmode="numeric" value="${d.l[t]??""}"><input class="in" data-vp="${t}" inputmode="numeric" value="${d.p[t]??""}"><input class="in" data-vk="${t}" inputmode="decimal" value="${d.k[t]!=null?String(d.k[t]).replace(".",","):""}"><div class="num" data-vt="${t}" style="grid-column:2/-1;font-weight:700;font-size:17px;margin:-4px 0 4px;color:var(--marca-azul)"></div>`).join("")}</div>
+    <div class="f"><label class="l">¿Cómo lo cuentas?</label><div class="chips">
+      <button type="button" data-vmodo="tallas" class="${d.modo!=="total"?"on":""}">Por tallas</button>
+      <button type="button" data-vmodo="total" class="${d.modo==="total"?"on":""}">Sin separar por tallas</button></div></div>
+    <p class="muted" style="margin:0 0 10px;font-size:16px">${d.modo==="total"?"Para lotes antiguos mezclados: solo el total del lote. ":""}Palets de ${PALET} piezas. Si un palet no está completo, sus piezas van en «Sueltas».</p>
+    <div class="tgrid" style="grid-template-columns:${d.modo==="total"?"74px":"48px"} 1fr 1fr 1.15fr;gap:8px 8px"><div class="th" style="text-align:center">Talla</div><div class="th">Palets</div><div class="th">Sueltas</div><div class="th">Peso medio (kg)</div>
+    ${tallasForm().map(t=>`<div class="tl">${t===SIN_T?"Todas":t}</div><input class="in" data-vl="${t}" inputmode="numeric" value="${d.l[t]??""}"><input class="in" data-vp="${t}" inputmode="numeric" value="${d.p[t]??""}"><input class="in" data-vk="${t}" inputmode="decimal" value="${d.k[t]!=null?String(d.k[t]).replace(".",","):""}"><div class="num" data-vt="${t}" style="grid-column:2/-1;font-weight:700;font-size:17px;margin:-4px 0 4px;color:var(--marca-azul)"></div>`).join("")}</div>
     <p id="vTot" style="font-size:20px;font-weight:700;margin-bottom:0"></p><div class="ferr" id="e_vT"></div>
   </div>
   ${d.editando?`<div style="margin-top:22px"><button type="button" class="btn danger" id="vDel">Quitar este lote de la sala</button></div>`:""}
@@ -1200,14 +1210,14 @@ function guardarInv(seguir){
   let bad=false; $("#e_vLote").textContent=""; $("#e_vT").textContent="";
   if(!d.lote){ $("#vLote").classList.add("err"); $("#e_vLote").textContent="Escribe el lote"; bad=true; }
   const nuevo={};
-  TALLAS.forEach(t=>{ const il=document.querySelector(`[data-vl="${t}"]`), ip=document.querySelector(`[data-vp="${t}"]`), ik=document.querySelector(`[data-vk="${t}"]`), pl=parseNum(il.value), p=parseNum(ip.value), k=parseNum(ik.value);
+  tallasForm().forEach(t=>{ const il=document.querySelector(`[data-vl="${t}"]`), ip=document.querySelector(`[data-vp="${t}"]`), ik=document.querySelector(`[data-vk="${t}"]`), pl=parseNum(il.value), p=parseNum(ip.value), k=parseNum(ik.value);
     [il,ip,ik].forEach(e=>e.classList.remove("err"));
     if(Number.isNaN(pl)||(pl!=null&&(pl<0||!Number.isInteger(pl)))){ il.classList.add("err"); bad=true; }
     if(Number.isNaN(p)||(p!=null&&(p<0||!Number.isInteger(p)))){ ip.classList.add("err"); bad=true; }
     if(Number.isNaN(k)||(k!=null&&k<0)){ ik.classList.add("err"); bad=true; }
     const tot=(pl>0?pl*PALET:0)+(p>0?p:0);
     if(tot>0) nuevo[t]={palets:pl>0?pl:null,sueltas:p>0?p:null,piezas:tot,pesoMedio:Number.isNaN(k)?null:k}; });
-  if(!bad&&!Object.keys(nuevo).length){ $("#e_vT").textContent="Escribe las piezas de al menos una talla"; bad=true; }
+  if(!bad&&!Object.keys(nuevo).length){ $("#e_vT").textContent=d.modo==="total"?"Escribe los palets o las piezas sueltas del lote":"Escribe las piezas de al menos una talla"; bad=true; }
   // mismo lote y tipo ya contado en esta sala (al añadir): se avisa para no duplicar
   if(!bad&&!d.editando&&invLineas().some(y=>y.sala===d.sala&&normLI(y.lote)===d.lote&&(y.tipo||"")===d.tipo)){ $("#e_vLote").textContent="Este lote ya está contado en esta sala con ese tipo. Ábrelo desde la lista para corregirlo."; bad=true; }
   if(bad){ toast("Revisa los campos marcados"); return; }
@@ -1219,16 +1229,18 @@ function guardarInv(seguir){
   Object.keys(nuevo).forEach(t=>{ const prev=previas[t];
     commitInv({id:prev?prev.id:uid(),inventario:inv,fecha:d.fecha,sala:d.sala,salaNombre:x.n,ordenSala:x.o,lote:d.lote,tipo:d.tipo,talla:t,palets:nuevo[t].palets,sueltas:nuevo[t].sueltas,piezas:nuevo[t].piezas,pesoMedio:nuevo[t].pesoMedio,hora:prev?prev.hora:hora,deleted:false}); });
   toast(`Lote ${d.lote} guardado en ${x.s}`);
-  if(seguir){ draft={sala:d.sala,lote:"",tipo:d.tipo,fecha:d.fecha,l:{},p:{},k:{},ids:[],editando:false}; go({name:"invForm"}); }
+  if(seguir){ draft={sala:d.sala,lote:"",tipo:d.tipo,fecha:d.fecha,modo:d.modo,l:{},p:{},k:{},ids:[],editando:false}; go({name:"invForm"}); }
   else go({name:"invSala",sala:d.sala});
 }
 // Pasa un lote del inventario a la APP CALIDAD: tallas, piezas y ubicación
 function traspasar(nombre){
-  const xs=invLineas().filter(y=>normLI(y.lote)===normLI(nombre)); if(!xs.length) return {ok:false};
+  const xa=invLineas().filter(y=>normLI(y.lote)===normLI(nombre)); if(!xa.length) return {ok:false};
+  const xs=xa.filter(y=>y.talla!==SIN_T), sinT=xa.filter(y=>y.talla===SIN_T), l0=loteDeNombre(nombre);
+  if(sinT.length&&!l0&&!xs.length) return {ok:false,motivo:`El lote ${nombre} está contado sin separar por tallas y no existe en la APP CALIDAD, así que no se pasa. Sus piezas sí cuentan en el inventario y en el Excel`};
   const porK={}; xs.forEach(y=>{ const k=mkKey(y.tipo||"",y.talla); const o=(porK[k]=porK[k]||{n:0,salas:{},fecha:""}); o.n+=y.piezas||0; o.salas[y.sala]=(o.salas[y.sala]||0)+(y.piezas||0); if(y.fecha>o.fecha) o.fecha=y.fecha; });
   const avisos=[], destino={}; let fecha="";
   Object.keys(porK).forEach(k=>{ const ss=Object.entries(porK[k].salas).sort((a,b)=>b[1]-a[1]); destino[k]=ss[0][0]; if(ss.length>1) avisos.push(`${kLabel(k)} está repartida en ${ss.map(s=>salaCorta(s[0])).join(" y ")}: se ubica en ${salaCorta(ss[0][0])}`); if(porK[k].fecha>fecha) fecha=porK[k].fecha; });
-  const l=loteDeNombre(nombre);
+  const l=l0;
   const c = l ? JSON.parse(JSON.stringify(l)) : {id:uid(),anterior:true,createdAt:Date.now(),loteInterno:normLI(nombre),fechaEntrada:"",obs:"Alta desde "+invActual(),tallas:{},movs:[],testigos:[],deleted:false};
   // talla sin tipo en Calidad que en el inventario sí lo tiene (un solo tipo): se renombra y conserva su historial
   if(l){ const ops=[]; tallasDe(c).forEach(ok=>{ if(kTipo(ok)||porK[ok]) return; const nks=Object.keys(porK).filter(k=>kTalla(k)===kTalla(ok)&&kTipo(k)); if(nks.length!==1||c.tallas[nks[0]]) return; const nk=nks[0];
@@ -1236,8 +1248,11 @@ function traspasar(nombre){
       (c.movs||[]).forEach(m=>{ const i=m.tallas.indexOf(ok); if(i<0) return; m.tallas[i]=nk; if(m.desde&&ok in m.desde){ m.desde[nk]=m.desde[ok]; delete m.desde[ok]; } if(m.piezas&&ok in m.piezas){ m.piezas[nk]=m.piezas[ok]; delete m.piezas[ok]; } ops.push({t:"Movimientos",col:"ID app",val:m.mid+"_"+ok}); }); });
     c.delOps=(c.delOps||[]).concat(ops); }
   Object.keys(porK).forEach(k=>{ c.tallas[k]={n:porK[k].n,diasSal:c.tallas[k]?c.tallas[k].diasSal:null}; });
+  if(l) sinT.forEach(y=>{ const ks=tallasDe(c).filter(k=>!porK[k]&&!destino[k]&&(!y.tipo||!kTipo(k)||kTipo(k)===y.tipo)); if(!ks.length){ avisos.push(`${y.tipo||"Sin tipo"} contado sin separar por tallas: en la APP CALIDAD el lote no tiene tallas de ese tipo, no se cambia`); return; }
+    ks.forEach(k=>destino[k]=y.sala); if(y.fecha>fecha) fecha=y.fecha;
+    avisos.push(`${y.tipo||"Sin tipo"} contado sin separar por tallas (${fmtN(y.piezas,0)} piezas): en la APP CALIDAD se mantienen sus tallas (${fmtN(ks.reduce((a,k)=>a+(c.tallas[k].n||0),0),0)} piezas) y se ubican en ${salaCorta(y.sala)}`); });
   const u=ubicaciones(c), porSala={}; Object.keys(destino).forEach(k=>{ if(!u[k]||u[k].dest!==destino[k]) (porSala[destino[k]]=porSala[destino[k]]||[]).push(k); });
-  let i=0; Object.keys(porSala).forEach(sa=>{ c.movs=(c.movs||[]).concat([{mid:uid(),fecha:fecha||today(),ts:Date.now()+(i++),destino:sa,tallas:porSala[sa].sort(kCmp),desde:Object.fromEntries(porSala[sa].map(k=>[k,u[k]?u[k].dest:""])),piezas:Object.fromEntries(porSala[sa].map(k=>[k,porK[k].n]))}]); });
+  let i=0; Object.keys(porSala).forEach(sa=>{ c.movs=(c.movs||[]).concat([{mid:uid(),fecha:fecha||today(),ts:Date.now()+(i++),destino:sa,tallas:porSala[sa].sort(kCmp),desde:Object.fromEntries(porSala[sa].map(k=>[k,u[k]?u[k].dest:""])),piezas:Object.fromEntries(porSala[sa].map(k=>[k,porK[k]?porK[k].n:c.tallas[k].n]))}]); });
   commit(c); return {ok:true,nuevo:!l,avisos,id:c.id};
 }
 /* Excel genérico (varias hojas) para contabilidad */
@@ -1263,7 +1278,7 @@ function xlsxHojas(hojas){
 }
 function excelInventario(){
   const inv=invActual(), ordF=x=>FASES.indexOf(faseDe(x)), ordS=x=>x.sala&&SALA[x.sala]?SALA[x.sala].o:99;
-  const ls=aplicarSalidas(invLineas(inv).concat(lineasAuto())).sort((a,b)=>ordF(a)-ordF(b)||ordS(a)-ordS(b)||normLI(a.lote).localeCompare(normLI(b.lote))||(a.tipo||"").localeCompare(b.tipo||"")||TALLAS.indexOf(a.talla)-TALLAS.indexOf(b.talla));
+  const ls=aplicarSalidas(invLineas(inv).concat(lineasAuto())).sort((a,b)=>ordF(a)-ordF(b)||ordS(a)-ordS(b)||normLI(a.lote).localeCompare(normLI(b.lote))||(a.tipo||"").localeCompare(b.tipo||"")||tOrd(a.talla)-tOrd(b.talla));
   if(!ls.length){ toast("No hay existencias que exportar"); return; }
   const r2=v=>Math.round(v*100)/100;
   const agr=f=>{ const g=new Map(); ls.forEach(x=>{ const k=f(x); const o=g.get(k)||{p:0,k:0,sp:0}; o.p+=x.piezas||0; const kk=kgLinea(x); if(kk==null) o.sp+=x.piezas||0; else o.k+=kk; g.set(k,o); }); return g; };
@@ -1278,7 +1293,7 @@ function excelInventario(){
   const hojas=[
     resumen("Por fase",["Fase"],[16],x=>faseDe(x),(a,b)=>FASES.indexOf(a)-FASES.indexOf(b)),
     resumen("Por tipo de producto",["Tipo de producto"],[46],x=>x.tipo||"Sin especificar"),
-    resumen("Por tipo y talla",["Tipo de producto","Talla"],[46,13],x=>(x.tipo||"Sin especificar")+"|"+x.talla,(a,b)=>{ const [ta,za]=a.split("|"),[tb,zb]=b.split("|"); return ta.localeCompare(tb)||TALLAS.indexOf(za)-TALLAS.indexOf(zb); }),
+    resumen("Por tipo y talla",["Tipo de producto","Talla"],[46,13],x=>(x.tipo||"Sin especificar")+"|"+x.talla,(a,b)=>{ const [ta,za]=a.split("|"),[tb,zb]=b.split("|"); return ta.localeCompare(tb)||tOrd(za)-tOrd(zb); }),
     resumen("Por sala",["Fase","Sala"],[14,28],x=>faseDe(x)+"|"+nomSala(x),(a,b)=>{ const [fa,sa]=a.split("|"),[fb,sb]=b.split("|"); const oa=SALAS.find(y=>y.n===sa), ob=SALAS.find(y=>y.n===sb); return FASES.indexOf(fa)-FASES.indexOf(fb)||((oa?oa.o:99)-(ob?ob.o:99)); }),
     resumen("Por lote",["Lote","Tipo de producto"],[12,46],x=>normLI(x.lote)+"|"+(x.tipo||"Sin especificar")),
     det];
@@ -1841,10 +1856,10 @@ function bindView(){
     app.querySelectorAll("[data-iauto]").forEach(b=>b.onclick=()=>go({name:"invAuto",sala:b.dataset.iauto}));
     app.querySelectorAll("[data-tras]").forEach(b=>b.onclick=async()=>{ const lt=b.dataset.tras, xs=invLineas().filter(y=>normLI(y.lote)===normLI(lt)), t=sumar(xs), ya=loteDeNombre(lt);
       if(!await ask(`¿${ya?"Actualizar":"Pasar"} el lote ${lt} en la APP CALIDAD con ${fmtN(t.p,0)} piezas en ${[...new Set(xs.map(x=>salaCorta(x.sala)))].join(" y ")}? ${ya?"Se actualizan sus piezas por talla y su ubicación.":"Se dará de alta como lote anterior con sus tallas y ubicación."}`,ya?"Actualizar":"Pasar")) return;
-      const r=traspasar(lt); toast(r.ok?`Lote ${lt} ${r.nuevo?"pasado":"actualizado"} en Calidad`:"No se pudo pasar"); if(r.avisos&&r.avisos.length) setTimeout(()=>ask(r.avisos.join(". ")+".","Entendido"),400); render(); });
+      const r=traspasar(lt); toast(r.ok?`Lote ${lt} ${r.nuevo?"pasado":"actualizado"} en Calidad`:"No se pudo pasar"); if(!r.ok&&r.motivo) setTimeout(()=>ask(r.motivo+".","Entendido"),400); if(r.avisos&&r.avisos.length) setTimeout(()=>ask(r.avisos.join(". ")+".","Entendido"),400); render(); });
     const tt=$("#invTrasTodo"); if(tt) tt.onclick=async()=>{ const ls=[...new Set(invLineas().map(y=>y.lote))];
       if(!await ask(`¿Pasar los ${ls.length} lotes de este inventario a la APP CALIDAD? Los que ya existen se actualizan con las piezas y la ubicación del inventario.`,"Pasar todos")) return;
-      const av=[]; ls.forEach(lt=>{ const r=traspasar(lt); if(r.avisos) av.push(...r.avisos.map(a=>"Lote "+lt+": "+a)); }); toast(`${ls.length} lotes pasados a Calidad`); if(av.length) setTimeout(()=>ask(av.join(". ")+".","Entendido"),400); render(); };
+      const av=[]; ls.forEach(lt=>{ const r=traspasar(lt); if(r.motivo) av.push(r.motivo); if(r.avisos) av.push(...r.avisos.map(a=>"Lote "+lt+": "+a)); }); toast(`${ls.length} lotes pasados a Calidad`); if(av.length) setTimeout(()=>ask(av.join(". ")+".","Entendido"),400); render(); };
     $("#invExcel").onclick=excelInventario;
     $("#invClave").onclick=()=>go({name:"invClave"});
     $("#invSalir").onclick=()=>{ cerrarSesion(); toast("Sesión cerrada"); go({name:"home"}); };
@@ -1873,12 +1888,16 @@ function bindView(){
       toast(`${ks.length} lote${ks.length>1?"s":""} pasado${ks.length>1?"s":""} al recuento`); render(); };
     $("#invAdd").onclick=()=>{ draft={sala:view.sala,lote:"",tipo:"",fecha:today(),l:{},p:{},k:{},ids:[],editando:false}; go({name:"invForm"}); };
     app.querySelectorAll("[data-igrp]").forEach(b=>b.onclick=()=>{ const [lt,tp]=b.dataset.igrp.split("|"); const xs=invLineas().filter(y=>y.sala===view.sala&&y.lote===lt&&(y.tipo||"")===tp);
-      draft={sala:view.sala,lote:lt,tipo:tp,fecha:xs[0].fecha,l:Object.fromEntries(xs.map(y=>[y.talla,y.palets])),p:Object.fromEntries(xs.map(y=>[y.talla,y.palets==null&&y.sueltas==null?y.piezas:y.sueltas])),k:Object.fromEntries(xs.map(y=>[y.talla,y.pesoMedio])),ids:xs.map(y=>y.id),editando:true}; go({name:"invForm"}); });
+      draft={sala:view.sala,lote:lt,tipo:tp,fecha:xs[0].fecha,l:Object.fromEntries(xs.map(y=>[y.talla,y.palets])),p:Object.fromEntries(xs.map(y=>[y.talla,y.palets==null&&y.sueltas==null?y.piezas:y.sueltas])),k:Object.fromEntries(xs.map(y=>[y.talla,y.pesoMedio])),ids:xs.map(y=>y.id),editando:true,modo:xs.every(y=>y.talla===SIN_T)?"total":"tallas"}; go({name:"invForm"}); });
   }
   else if(view.name==="invForm"){
     $("#f").onsubmit=e=>e.preventDefault();
     $("#cancel").onclick=()=>go({name:"invSala",sala:draft.sala});
-    const calc=()=>{ let tp=0,tk=0,sp=0; TALLAS.forEach(t=>{ const pl=parseNum(document.querySelector(`[data-vl="${t}"]`).value), ps=parseNum(document.querySelector(`[data-vp="${t}"]`).value), k=parseNum(document.querySelector(`[data-vk="${t}"]`).value), c=document.querySelector(`[data-vt="${t}"]`);
+    app.querySelectorAll("[data-vmodo]").forEach(b=>b.onclick=()=>{ if(draft.modo===b.dataset.vmodo||(!draft.modo&&b.dataset.vmodo==="tallas")) return;
+      draft.lote=$("#vLote").value; draft.fecha=$("#vFecha").value; draft.tipo=$("#vTipo").value;
+      tallasForm().forEach(t=>{ draft.l[t]=document.querySelector(`[data-vl="${t}"]`).value; draft.p[t]=document.querySelector(`[data-vp="${t}"]`).value; const k=parseNum(document.querySelector(`[data-vk="${t}"]`).value); draft.k[t]=Number.isNaN(k)?null:k; });
+      draft.modo=b.dataset.vmodo; render(); });
+    const calc=()=>{ let tp=0,tk=0,sp=0; tallasForm().forEach(t=>{ const pl=parseNum(document.querySelector(`[data-vl="${t}"]`).value), ps=parseNum(document.querySelector(`[data-vp="${t}"]`).value), k=parseNum(document.querySelector(`[data-vk="${t}"]`).value), c=document.querySelector(`[data-vt="${t}"]`);
         const p=(pl>0?pl*PALET:0)+(ps>0?ps:0);
         if(p>0){ c.textContent=`= ${fmtN(p,0)} piezas${k>0?` · ${fmtN(p*k,2)} kg`:""}`; tp+=p; if(k>0) tk+=p*k; else sp+=p; } else c.textContent=""; });
       $("#vTot").innerHTML=tp?`Total: ${fmtN(tp,0)} piezas · ${fmtN(tk,2)} kg${sp?` <span class="tag warn">${fmtN(sp,0)} sin peso medio</span>`:""}`:""; };
