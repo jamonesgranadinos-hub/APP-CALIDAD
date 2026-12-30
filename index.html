@@ -243,7 +243,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.37 · 29/12/2026";
+const APP_VERSION="3.38 · 30/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1209,7 +1209,8 @@ function vInvForm(){
       <div class="f"><label class="l" for="vLote">Lote <span class="req">*</span></label><input class="in bignum" id="vLote" list="vLotes" value="${esc(d.lote)}" autocapitalize="characters" inputmode="numeric"><datalist id="vLotes">${lotesConocidos.map(l=>`<option value="${esc(l)}">`).join("")}</datalist><div class="ferr" id="e_vLote"></div></div>
       <div class="f"><label class="l" for="vFecha">Fecha del recuento</label><input class="in" type="date" id="vFecha" value="${esc(d.fecha)}"></div>
     </div>
-    <div class="f"><label class="l" for="vTipo">Tipo de producto</label><select class="in" id="vTipo"><option value="">— Sin especificar —</option>${TIPOS.concat(d.tipo&&!TIPOS.includes(d.tipo)?[d.tipo]:[]).map(t=>`<option value="${esc(t)}"${d.tipo===t?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
+    <div class="f"><label class="l" for="vTipo">Tipo de producto</label><select class="in" id="vTipo"><option value="">— Sin especificar —</option>${TIPOS.concat(d.tipo&&!TIPOS.includes(d.tipo)?[d.tipo]:[]).map(t=>`<option value="${esc(t)}"${d.tipo===t?" selected":""}>${esc(t)}</option>`).join("")}</select><div class="ferr" id="e_vTipo"></div></div>
+    <div id="vYa"></div>
     <div id="vDob"></div>
     <div class="f"><label class="l">¿Cómo lo cuentas?</label><div class="chips">
       <button type="button" data-vmodo="tallas" class="${d.modo!=="total"?"on":""}">Por tallas</button>
@@ -1218,6 +1219,7 @@ function vInvForm(){
     <div class="tgrid" style="grid-template-columns:${d.modo==="total"?"74px":"48px"} 1fr 1fr 1.15fr;gap:8px 8px"><div class="th" style="text-align:center">Talla</div><div class="th">Palets</div><div class="th">Sueltas</div><div class="th">Peso medio (kg)</div>
     ${tallasForm().map(t=>`<div class="tl">${t===SIN_T?"Todas":t}</div><input class="in" data-vl="${t}" inputmode="numeric" value="${d.l[t]??""}"><input class="in" data-vp="${t}" inputmode="numeric" value="${d.p[t]??""}"><input class="in" data-vk="${t}" inputmode="decimal" value="${d.k[t]!=null?String(d.k[t]).replace(".",","):""}"><div class="num" data-vt="${t}" style="grid-column:2/-1;font-weight:700;font-size:17px;margin:-4px 0 4px;color:var(--marca-azul)"></div>`).join("")}</div>
     <p id="vTot" style="font-size:20px;font-weight:700;margin-bottom:0"></p><div class="ferr" id="e_vT"></div>
+    <button type="button" class="btn" id="vOtroTipo" style="width:100%;margin-top:14px">＋ Guardar y contar otro tipo de jamón de este lote</button>
   </div>
   ${d.editando?`<div style="margin-top:22px"><button type="button" class="btn danger" id="vDel">Quitar este lote de la sala</button></div>`:""}
   </form>
@@ -1226,7 +1228,12 @@ function vInvForm(){
 const salasApp = lote => [...new Set(lineasAuto(true).filter(x=>FASES_AUTO.includes(x.fase)&&normLI(x.lote)===normLI(lote)).map(x=>x.sala))];
 function guardarInv(seguir){
   const d=draft; d.lote=$("#vLote").value.trim().toUpperCase(); d.fecha=$("#vFecha").value||today(); d.tipo=$("#vTipo").value;
-  let bad=false; $("#e_vLote").textContent=""; $("#e_vT").textContent="";
+  let bad=false; $("#e_vLote").textContent=""; $("#e_vT").textContent=""; $("#e_vTipo").textContent="";
+  // lote con varios tipos: cada tipo va en su línea; no se mezcla «sin tipo» con tipos en la misma sala
+  const otros=invLineas().filter(y=>y.sala===d.sala&&normLI(y.lote)===normLI(d.lote)&&!d.ids.includes(y.id));
+  if(seguir==="tipo"&&!d.tipo){ $("#e_vTipo").textContent="Elige el tipo de jamón: si el lote lleva varios, cada uno va con el suyo"; bad=true; }
+  else if(d.lote&&!d.tipo&&otros.some(y=>y.tipo)){ $("#e_vTipo").textContent="Este lote ya tiene tipos contados en esta sala: elige el tipo de jamón"; bad=true; }
+  else if(d.lote&&d.tipo&&otros.some(y=>!y.tipo)){ $("#e_vTipo").textContent="Este lote ya está contado en esta sala sin tipo. Ábrelo en la lista, ponle su tipo y guarda; después añade este"; bad=true; }
   if(!d.lote){ $("#vLote").classList.add("err"); $("#e_vLote").textContent="Escribe el lote"; bad=true; }
   const nuevo={};
   tallasForm().forEach(t=>{ const il=document.querySelector(`[data-vl="${t}"]`), ip=document.querySelector(`[data-vp="${t}"]`), ik=document.querySelector(`[data-vk="${t}"]`), pl=parseNum(il.value), p=parseNum(ip.value), k=parseNum(ik.value);
@@ -1248,6 +1255,8 @@ function guardarInv(seguir){
   Object.keys(nuevo).forEach(t=>{ const prev=previas[t];
     commitInv({id:prev?prev.id:uid(),inventario:inv,fecha:d.fecha,sala:d.sala,salaNombre:x.n,ordenSala:x.o,lote:d.lote,tipo:d.tipo,talla:t,palets:nuevo[t].palets,sueltas:nuevo[t].sueltas,piezas:nuevo[t].piezas,pesoMedio:nuevo[t].pesoMedio,hora:prev?prev.hora:hora,deleted:false}); });
   toast(`Lote ${d.lote} guardado en ${x.s}`);
+  if(seguir==="tipo"){ draft={sala:d.sala,lote:d.lote,tipo:"",fecha:d.fecha,modo:d.modo,l:{},p:{},k:{},ids:[],editando:false,avisado:d.avisado};
+    toast(`Guardado ${d.tipo}. Elige el siguiente tipo del lote ${d.lote}`); go({name:"invForm"}); setTimeout(()=>{ const t=$("#vTipo"); if(t) t.focus(); },80); return; }
   if(seguir){ draft={sala:d.sala,lote:"",tipo:d.tipo,fecha:d.fecha,modo:d.modo,l:{},p:{},k:{},ids:[],editando:false}; go({name:"invForm"}); }
   else go({name:"invSala",sala:d.sala});
 }
@@ -1923,6 +1932,15 @@ function bindView(){
     app.querySelectorAll("[data-vl],[data-vp],[data-vk]").forEach(i=>i.addEventListener("input",calc)); calc();
     const avisoDob=()=>{ const v=$("#vLote").value.trim(), sl=v?salasApp(v):[]; $("#vDob").innerHTML=sl.length?`<div class="card" style="border-color:var(--bad);margin:0 0 12px;padding:12px 14px">⚠ Según la app, este lote está en <b>${sl.map(salaCorta).join(", ")}</b>. Comprueba que no se cuente dos veces.</div>`:""; };
     $("#vLote").addEventListener("input",avisoDob); avisoDob();
+    // qué tipos lleva el lote según la app y cuáles ya están contados en esta sala
+    const ya=()=>{ const v=$("#vLote").value.trim(); if(!v){ $("#vYa").innerHTML=""; return; }
+      const l=loteDeNombre(v), tps=l?tiposDe(l).filter(Boolean):[], g={};
+      invLineas().filter(y=>y.sala===draft.sala&&normLI(y.lote)===normLI(v)&&!draft.ids.includes(y.id)).forEach(y=>{ const k=y.tipo||"Sin tipo"; g[k]=(g[k]||0)+(y.piezas||0); });
+      const h=[]; if(tps.length>1) h.push(`Según la app, este lote lleva <b>${tps.length} tipos</b>: ${tps.map(esc).join(" · ")}. Cuenta cada tipo por separado.`);
+      if(Object.keys(g).length) h.push(`Ya contado en ${esc(SALA[draft.sala].s)}: ${Object.keys(g).map(k=>`<b>${esc(k)}</b> (${fmtN(g[k],0)} pzs)`).join(" · ")}`);
+      $("#vYa").innerHTML=h.length?`<div class="card" style="margin:0 0 12px;padding:12px 14px;font-size:17px">${h.join("<br>")}</div>`:""; };
+    $("#vLote").addEventListener("input",ya); ya();
+    $("#vOtroTipo").onclick=()=>guardarInv("tipo");
     $("#vSave").onclick=()=>guardarInv(false); const nx=$("#vNext"); if(nx) nx.onclick=()=>guardarInv(true);
     $("#vLote").addEventListener("change",()=>{ const l=loteDeNombre($("#vLote").value); const tps=l?tiposDe(l).filter(Boolean):[]; if(tps.length===1&&!$("#vTipo").value) $("#vTipo").value=tps[0]; });
     const dl=$("#vDel"); if(dl) dl.onclick=async()=>{ if(await ask(`¿Quitar el lote ${draft.lote} de ${SALA[draft.sala].s} en este inventario?`,"Quitar")){ draft.ids.forEach(id=>{ const y=state.inv[id]; if(y) commitInv(Object.assign({},y,{deleted:true})); }); toast("Lote quitado"); go({name:"invSala",sala:draft.sala}); } };
