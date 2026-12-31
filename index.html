@@ -243,7 +243,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.40 · 31/12/2026";
+const APP_VERSION="3.41 · 31/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -393,7 +393,7 @@ function commit(lote){ lote.updatedAt = Date.now(); state.lotes[lote.id] = lote;
 /* ============ UI helpers ============ */
 let toastT;
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2200); }
-function ask(msg, yesTxt="Sí"){ return new Promise(res=>{ $("#mtext").textContent=msg; $("#myes").textContent=yesTxt; const m=$("#modal"); m.classList.add("show");
+function ask(msg, yesTxt="Sí", noTxt="Cancelar"){ return new Promise(res=>{ $("#mtext").textContent=msg; $("#myes").textContent=yesTxt; $("#mno").textContent=noTxt; const m=$("#modal"); m.classList.add("show");
   const done=v=>{ m.classList.remove("show"); $("#myes").onclick=$("#mno").onclick=null; res(v); };
   $("#myes").onclick=()=>done(true); $("#mno").onclick=()=>done(false); }); }
 
@@ -558,10 +558,17 @@ function saveLect(next){
            hora:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"),deleted:false};
   const r=d.fecha===today()?rondaActiva():null, prev=state.lect[d.id];
   if(r){ l.por=r.persona||r.nombre; l.ronda=r.id; } else if(prev){ l.por=prev.por||""; l.ronda=prev.ronda||""; }
-  commitLect(l); if(r) contarSalasRonda(r); toast(x.s+" guardada");
+  const nueva=!prev||prev.deleted; commitLect(l); const completa=nueva&&!nextPend(d.fecha); if(r) contarSalasRonda(r); toast(x.s+" guardada");
   if(next){ const c=nextPend(d.fecha,x.c); if(c){ openLect(d.fecha,c); return; } toast("¡Ronda completa!"); }
   go({name:"temp",fecha:d.fecha});
+  // al acabar de meter datos, preguntar para que no se olvide RONDA FINALIZADA
+  if(r&&(!next||completa||Object.values(state.lect).filter(y=>!y.deleted&&y.ronda===r.id).length>=SALAS.length)) preguntaFin(r.id);
 }
+function finRonda(r,cuando){ const n=cuando||new Date(), x=Object.values(state.lect).filter(l=>!l.deleted&&l.ronda===r.id).length;
+  commitRon(Object.assign({},r,{fin:hhmm(n)<r.ini?r.ini:hhmm(n),finTs:n.getTime(),salas:x})); toast(`Ronda finalizada. ${r.persona||r.nombre} queda libre en el panel`); render(); }
+async function preguntaFin(id){ const n=new Date(), quedan=SALAS.length-lectDia(today()).length; // cuenta la hora en que se acabó de escribir, aunque se conteste más tarde
+  const si=await ask("¿RONDA FINALIZADA?"+(quedan>0?` Quedan ${quedan} ${quedan===1?"sala":"salas"} sin registrar.`:""),"Sí, finalizada","No, sigo"), r=rondaActiva();
+  if(si&&r&&r.id===id) finRonda(r,n); }
 
 /* ---------- Manteca ---------- */
 function vMant(){
@@ -1827,8 +1834,7 @@ function bindView(){
         draft=null; toast(`Ronda de ${p?p.nombre:v} empezada`); render(); }; }
     const rf=$("#rFin"); if(rf) rf.onclick=async()=>{ const r=rondaActiva(); if(!r) return render(); const quedan=SALAS.length-lectDia(f).length;
       if(quedan>0&&!(await ask(`Quedan ${quedan} salas sin registrar. ¿Finalizar la ronda igualmente?`,"Finalizar"))) return;
-      const n=new Date(), x=Object.values(state.lect).filter(l=>!l.deleted&&l.ronda===r.id).length;
-      commitRon(Object.assign({},r,{fin:hhmm(n)<r.ini?r.ini:hhmm(n),finTs:n.getTime(),salas:x})); toast(`Ronda finalizada. ${r.persona||r.nombre} queda libre en el panel`); render(); };
+      finRonda(r); };
   }
   if(view.name==="lectForm"){
     const ins=[...app.querySelectorAll("input.in")];
