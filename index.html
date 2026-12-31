@@ -243,7 +243,7 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.39 · 31/12/2026";
+const APP_VERSION="3.40 · 31/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
@@ -1059,7 +1059,9 @@ function adminSesion(){ try{ const t=+localStorage.getItem(ADMKEY)||0; return t>
 function abrirSesion(){ try{ localStorage.setItem(ADMKEY,String(Date.now()+12*3600*1000)); }catch(e){} }
 function cerrarSesion(){ try{ localStorage.removeItem(ADMKEY); }catch(e){} }
 async function hashClave(usuario,clave,salt){ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+":"+usuario.trim().toLowerCase()+":"+clave)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
-const invActual = () => state.invSel || ("Inventario "+today().slice(0,4));
+// Si no se ha elegido ninguno, se abre el inventario con el último recuento (no uno vacío por cambiar de año)
+const invActual = () => { if(state.invSel) return state.invSel; const xs=Object.values(state.inv).filter(x=>!x.deleted&&x.inventario);
+  if(xs.length){ const u=xs.reduce((a,x)=>((x.fecha||"")+(x.hora||""))>((a.fecha||"")+(a.hora||""))?x:a); return u.inventario; } return "Inventario "+today().slice(0,4); };
 const invLineas = (inv) => Object.values(state.inv).filter(x=>!x.deleted&&x.inventario===(inv||invActual()));
 const invNombres = () => [...new Set(Object.values(state.inv).filter(x=>!x.deleted).map(x=>x.inventario).concat([invActual()]))].sort().reverse();
 const kgLinea = x => (x.piezas!=null&&x.pesoMedio!=null) ? Math.round(x.piezas*x.pesoMedio*100)/100 : null;
