@@ -243,15 +243,15 @@ const TEST_COLS = ["Lote interno","Fecha","Nº testigo","Nº pieza","Tipo","Peso
 const YN = [["prodConformes","¿Revisados conformes los productos?"],["docRevisada","¿Se ha revisado toda la documentación?"],["cumpleEspec","¿Documentación y proveedor cumplen las especificaciones?"],["aptoExport","¿Apto para exportación?"],["incRecep","¿Alguna incidencia?"]];
 const YN_INV = ["incRecep"];   // en esta pregunta el SI es lo malo
 const LSKEY = "appcalidad.v1";
-const APP_VERSION="3.38 · 30/12/2026";
+const APP_VERSION="3.39 · 31/12/2026";
 const SINO = ["Productos revisados conformes","Documentación revisada","Cumple especificaciones","Apto exportación"];
 const TABLAS = {
   Lotes:{ cab:[...LOTES_COLS,"ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha entrada",1]],
     fmt:Object.assign(Object.fromEntries(LOTES_COLS.map(c=>[c,"@"])),{"Fecha entrada":"dd/mm/yyyy","Nº piezas lote":"0","Peso total lote (kg)":"#,##0.00","Sal utilizada (kg)":"#,##0.00"}) },
   Testigos:{ cab:[...TEST_COLS,"ID testigo app","ID lote app"], k:"ID testigo app", ocultas:["ID testigo app","ID lote app"], orden:[["Fecha",1],["Lote interno",1],["Nº testigo",1]],
     fmt:{"Lote interno":"@","Fecha":"dd/mm/yyyy","Nº testigo":"@","Nº pieza":"@","Tipo":"@","Peso (kg)":"0.00","Clasificación":"@","Tª (ºC)":"0.0","pH":"0.00","ETG":"@","Observaciones":"@"} },
-  Temperaturas:{ cab:["Fecha","Sala","Tª (ºC)","HR (%)","Horas funcionamiento","Estado","Incidencia","Hora registro","ID app","Orden"], k:"ID app", ocultas:["ID app","Orden"], orden:[["Fecha",1],["Orden",1]],
-    fmt:{"Fecha":"dd/mm/yyyy","Sala":"@","Tª (ºC)":"0.0","HR (%)":"0.0","Horas funcionamiento":"0.0","Estado":"@","Incidencia":"@","Hora registro":"@"} }
+  Temperaturas:{ cab:["Fecha","Sala","Tª (ºC)","HR (%)","Horas funcionamiento","Estado","Incidencia","Hora registro","ID app","Orden","Registrado por","ID ronda"], k:"ID app", ocultas:["ID app","Orden","ID ronda"], orden:[["Fecha",1],["Orden",1]],
+    fmt:{"Fecha":"dd/mm/yyyy","Sala":"@","Tª (ºC)":"0.0","HR (%)":"0.0","Horas funcionamiento":"0.0","Estado":"@","Incidencia":"@","Hora registro":"@","Registrado por":"@","ID ronda":"@"} }
 };
 TABLAS.Tallas={ cab:["Lote interno","Tipo","Talla","Nº piezas","Días de sal","Entrada en sal","Salida de sal prevista","Ubicación actual","Desde","ID app","ID lote","Salado previsto"], k:"ID app", ocultas:["ID app","ID lote"],
   orden:[["Lote interno",1],["Tipo",1],["Orden talla",1]], fmt:{"Lote interno":"@","Tipo":"@","Talla":"@","Nº piezas":"0","Días de sal":"0","Entrada en sal":"dd/mm/yyyy","Salida de sal prevista":"dd/mm/yyyy","Salado previsto":"dd/mm/yyyy","Ubicación actual":"@","Desde":"dd/mm/yyyy"} };
@@ -275,6 +275,10 @@ const mantFila = x => ({"Fecha":dmy(x.fecha),"Lote":x.lote,"Tipo":x.tipo||"","Ta
 TABLAS.Inventario={ cab:["Inventario","Fecha recuento","Sala","Lote","Tipo","Talla","Palets","Piezas sueltas","Nº piezas","Peso medio (kg)","Kg","Hora registro","ID app","Orden sala","Orden talla"], k:"ID app",
   ocultas:["ID app","Orden sala","Orden talla"], orden:[["Inventario",1],["Orden sala",1],["Lote",1],["Tipo",1],["Orden talla",1]],
   fmt:{"Inventario":"@","Fecha recuento":"dd/mm/yyyy","Sala":"@","Lote":"@","Tipo":"@","Talla":"@","Palets":"0","Piezas sueltas":"0","Nº piezas":"#,##0","Peso medio (kg)":"0.00","Kg":"#,##0.00","Hora registro":"@"} };
+// Rondas de temperaturas: quién la hace, inicio y fin. El Panel de producción las lee y apunta a esa persona en «Control y calidad».
+TABLAS.Rondas={ cab:["Fecha","Nombre escrito","Persona","ID persona","Inicio","Fin","Salas registradas","ID app"], k:"ID app", ocultas:["ID app"], orden:[["Fecha",1],["Inicio",1]],
+  fmt:{"Fecha":"dd/mm/yyyy","Nombre escrito":"@","Persona":"@","ID persona":"@","Inicio":"@","Fin":"@","Salas registradas":"0"} };
+const ronFila = x => ({"Fecha":dmy(x.fecha),"Nombre escrito":x.nombre,"Persona":x.persona||"","ID persona":x.idp||"","Inicio":x.ini,"Fin":x.fin||"","Salas registradas":x.salas||0,"ID app":x.id});
 TABLAS["Ibéricos"]={ cab:["Fecha","Hora","Artículo","Lote","Nº pieza","Nº brida","Talla","Peso (kg)","Cliente","ID app","ID lote"], k:"ID app", ocultas:["ID app","ID lote"], orden:[["Fecha",1],["Hora",1]],
   fmt:{"Fecha":"dd/mm/yyyy","Hora":"@","Artículo":"@","Lote":"@","Nº pieza":"@","Nº brida":"@","Talla":"@","Peso (kg)":"0.00","Cliente":"@"} };
 TABLAS.Correas={ cab:["Fecha","Cámara","Acción","Nombre","Observaciones","ID app","Orden sala"], k:"ID app", ocultas:["ID app","Orden sala"], orden:[["Fecha",-1],["Orden sala",1]],
@@ -294,7 +298,7 @@ const loteFila = l => ({"Lote interno":l.loteInterno,"Fecha entrada":dmy(l.fecha
 const testFila = (l,t) => ({"Lote interno":l.loteInterno,"Fecha":dmy(t.fecha),"Nº testigo":t.n,"Nº pieza":t.pieza,"Tipo":t.tipo,"Peso (kg)":t.peso,"Clasificación":t.clas||"","Tª (ºC)":t.temp,"pH":t.ph,"Grasa":t.grasa,
   "ETG":t.etg,"Observaciones":t.obs,"ID testigo app":t.tid,"ID lote app":l.id});
 const incFila = (x,foto) => ({"Fecha":dmy(x.fecha),"Hora":x.hora,"Sala":x.salaNombre,"Tipo":x.tipo,"Descripción":x.nota,"Foto":foto,"Origen":x.loteId?"Recepción de jamón":"Incidencias","Lote":x.lote||"","ID app":x.id,"Orden":x.orden});
-const lectFila = x => ({"Fecha":dmy(x.fecha),"Sala":x.salaNombre,"Tª (ºC)":x.temp,"HR (%)":x.hr,"Horas funcionamiento":x.horas,"Estado":x.estado,"Incidencia":x.incidencia,"Hora registro":x.hora,"ID app":x.id,"Orden":x.orden});
+const lectFila = x => ({"Fecha":dmy(x.fecha),"Sala":x.salaNombre,"Tª (ºC)":x.temp,"HR (%)":x.hr,"Horas funcionamiento":x.horas,"Estado":x.estado,"Incidencia":x.incidencia,"Hora registro":x.hora,"ID app":x.id,"Orden":x.orden,"Registrado por":x.por||"","ID ronda":x.ronda||""});
 const SALAS = [
   ["SAL1","Cámara de salazón 1","Salazón 1","Salazón"],["SAL2","Cámara de salazón 2","Salazón 2","Salazón"],
   ...[1,2,3,4,5,6,7,8].map(n=>["PS"+n,"Cámara de post salado "+n,"Post salado "+n,"Post salado"]),
@@ -338,7 +342,7 @@ function avisosSal(){
 const TIPOS_INC = ["Recepción de jamón","Avería de cámara","Plagas o ácaros","Defecto en pieza","Limpieza","Temperatura fuera de rango","Otra"];
 
 /* ============ Estado y almacenamiento local ============ */
-let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, ibe:{}, pendB:{}, ibeForm:{}, cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
+let state = {lotes:{}, pend:{}, lect:{}, pendT:{}, inc:{}, pendI:{}, mant:{}, pendM:{}, inv:{}, pendV:{}, cam:{}, pendC:{}, cor:{}, pendR:{}, ibe:{}, pendB:{}, ibeForm:{}, ron:{}, pendO:{}, personal:[], cfgAdmin:null, pendCfg:false, invSel:"", lastTipo:"", sal:[]};
 let lsOk = true;
 try{ const raw = localStorage.getItem(LSKEY); if(raw){ const s = JSON.parse(raw); state = Object.assign(state, s); } }catch(e){ lsOk = false; }
 Object.values(state.lotes).forEach(l=>(l.testigos||[]).forEach(t=>{ if(!t.tid) t.tid=Date.now().toString(36)+Math.random().toString(36).slice(2,8); }));
@@ -353,7 +357,7 @@ const parseNum = v => { v=String(v==null?"":v).trim().replace(/\s/g,""); if(!v) 
 const fmtN = (n,d) => n==null||n===""||isNaN(n) ? "" : Number(n).toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d});
 const normLI = s => String(s||"").trim().toUpperCase();
 const lotesVivos = () => Object.values(state.lotes).filter(l=>!l.deleted).sort((a,b)=> (b.fechaEntrada||"").localeCompare(a.fechaEntrada||"") || (b.createdAt||0)-(a.createdAt||0));
-const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + Object.keys(state.pendR||{}).length + Object.keys(state.pendB||{}).length + (state.pendCfg?1:0);
+const pendCount = () => Object.keys(state.pend).length + Object.keys(state.pendT||{}).length + Object.keys(state.pendI||{}).length + Object.keys(state.pendM||{}).length + Object.keys(state.pendV||{}).length + Object.keys(state.pendC||{}).length + Object.keys(state.pendR||{}).length + Object.keys(state.pendB||{}).length + Object.keys(state.pendO||{}).length + (state.pendCfg?1:0);
 const mantDia = f => Object.values(state.mant).filter(x=>!x.deleted&&x.fecha===f).sort((a,b)=>(a.ts||0)-(b.ts||0));
 const loteDeNombre = n => lotesVivos().find(l=>normLI(l.loteInterno)===normLI(n));
 function commitMant(x){ x.updatedAt=Date.now(); state.mant[x.id]=x; state.pendM[x.id]=true; persist(); updateSync(); sync(); }
@@ -432,8 +436,8 @@ function render(){
 
 /* ---------- Inicio ---------- */
 function vHome(){
-  const av=avisosSal(), ac=avisosCam();
-  return `${ac.length?`<h2 style="margin-top:0">🌡️ Post salado: subir Tª y bajar HR</h2>${ac.map(c=>{ const f=fAjuste(c), man=f>today();
+  const av=avisosSal(), ac=avisosCam(), ra=rondaActiva();
+  return `${ra?`<button class="aviso" data-go="temp"><div style="flex:1"><b>🧑‍🔬 Ronda de temperaturas en curso</b><br>${esc(ra.persona||ra.nombre)} desde las ${ra.ini} · al acabar, pulsa RONDA FINALIZADA</div><span class="tag warn" style="font-size:17px">Abrir</span></button>`:""}${ac.length?`<h2 style="margin-top:0">🌡️ Post salado: subir Tª y bajar HR</h2>${ac.map(c=>{ const f=fAjuste(c), man=f>today();
     return `<button class="aviso ${man?"":"tarde"}" data-avcam="${c.sala}"><div style="flex:1"><b>${esc(salaCorta(c.sala))}</b><br>${man?"Empieza mañana":`Hasta el ${fmtD(fFinAdapt(c))}`} · llena desde el ${fmtD(c.fechaLlena).slice(0,5)}</div>
       <span class="tag ${man?"warn":"bad"}" style="font-size:17px">${man?"Mañana":`Día ${diaAdapt(c)} de ${DIAS_ADAPT}`}</span></button>`; }).join("")}`:""}
   ${(()=>{ const ar=avisosCorreas(); return ar.length?`<h2 style="margin-top:0">🔧 Correas</h2>${ar.map(a=>{ const tarde=a.f<today(), hoy=a.f===today();
@@ -466,6 +470,28 @@ function vHome(){
 }
 
 /* ---------- Temperaturas: ronda del día ---------- */
+/* ---------- Ronda de temperaturas: quién la hace (enlace con el Panel de producción, tarea «Control y calidad») ---------- */
+const hhmm = (d=new Date()) => String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+const normNom = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-zñ0-9 ]/g," ").replace(/\s+/g," ").trim();
+function commitRon(x){ x.updatedAt=Date.now(); state.ron[x.id]=x; state.pendO[x.id]=true; persist(); updateSync(); sync(); }
+function rondaActiva(){ return Object.values(state.ron).filter(r=>!r.deleted&&r.fecha===today()&&!r.fin).sort((a,b)=>(b.iniTs||0)-(a.iniTs||0))[0]||null; }
+function contarSalasRonda(r){ const n=Object.values(state.lect).filter(l=>!l.deleted&&l.ronda===r.id).length; if(n!==r.salas) commitRon(Object.assign({},r,{salas:n})); }
+// «OSCAR» → Óscar Valero: cada palabra escrita tiene que ser el principio de una palabra del nombre (sin tildes ni mayúsculas)
+function buscarPersona(txt){ const q=normNom(txt); if(!q) return []; const ps=state.personal||[];
+  const ex=ps.filter(p=>normNom(p.nombre)===q); if(ex.length) return ex;
+  const qs=q.split(" "); return ps.filter(p=>{ const ws=normNom(p.nombre).split(" "); return qs.every(w=>ws.some(x=>x.startsWith(w))); }); }
+function vRonda(f){
+  if(f!==today()) return "";
+  const r=rondaActiva(), hechas=Object.values(state.ron).filter(x=>!x.deleted&&x.fecha===f&&x.fin).sort((a,b)=>a.ini.localeCompare(b.ini));
+  const lista=hechas.length?`<p class="muted" style="margin:10px 0 0;font-size:16px">Rondas de hoy: ${hechas.map(x=>`${esc(x.persona||x.nombre)} ${x.ini}–${x.fin} (${x.salas||0} salas)`).join(" · ")}</p>`:"";
+  if(r) return `<div class="card" style="border-color:var(--ok,#2e7d32)"><div class="row"><div class="grow" style="font-size:20px">🧑‍🔬 Ronda de <b>${esc(r.persona||r.nombre)}</b> · desde las ${r.ini}${state.pendO[r.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</div></div>
+    <button class="btn pri big" id="rFin" style="width:100%;margin-top:12px">RONDA FINALIZADA</button>${lista}</div>`;
+  const d=draft&&draft.ronda?draft.ronda:{nombre:"",sel:""};
+  return `<div class="card"><div class="f" style="margin:0"><label class="l" for="rNom">¿Quién hace la ronda? <span class="req">*</span></label>
+    <input class="in" id="rNom" value="${esc(d.nombre)}" placeholder="Escribe tu nombre" autocomplete="off">
+    <div id="rHint" style="margin-top:6px;font-size:17px"></div><div class="ferr" id="e_rNom"></div></div>
+    <button class="btn pri big" id="rIni" style="width:100%;margin-top:10px">Empezar ronda</button>${lista}</div>`;
+}
 function vTemp(){
   const f=view.fecha||today(); const ls=lectDia(f); const n=ls.length, tot=SALAS.length;
   const grupos=[...new Set(SALAS.map(x=>x.g))];
@@ -474,7 +500,8 @@ function vTemp(){
   <div class="daynav"><button id="dPrev" aria-label="Día anterior">‹</button><div class="d"><b>${fmtD(f)}</b><span class="muted">${diaTxt(f)}</span></div><button id="dNext" aria-label="Día siguiente" ${f>=today()?"disabled":""}>›</button></div>
   <div class="row"><b style="font-size:22px">${n} de ${tot} salas registradas</b>${n===tot?'<span class="tag ok">Ronda completa</span>':""}</div>
   <div class="prog"><i style="width:${Math.round(n/tot*100)}%"></i></div>
-  ${n<tot?`<button class="btn pri big" id="nextSala" style="margin-bottom:8px">Empezar por la siguiente pendiente →</button>`:""}
+  ${vRonda(f)}
+  ${n<tot&&(f!==today()||rondaActiva())?`<button class="btn pri big" id="nextSala" style="margin-bottom:8px">Empezar por la siguiente pendiente →</button>`:""}
   ${grupos.map(g=>`<h2>${g}</h2><div class="salas">${SALAS.filter(x=>x.g===g).map(x=>{ const l=state.lect[lectId(f,x.c)]; const ok=l&&!l.deleted;
     const cls=!ok?"pend":(l.estado==="INCIDENCIA"?"inc":"done");
     return `<button class="sala ${cls}" data-sala="${x.c}"><span class="sn">${esc(x.s)}${ok&&state.pendT[l.id]?'<span class="dot" title="Pendiente de enviar"></span>':""}</span>
@@ -529,7 +556,9 @@ function saveLect(next){
   const n=new Date();
   const l={id:d.id,fecha:d.fecha,sala:x.c,salaNombre:x.n,orden:x.o,temp:t.v,hr:h.v,horas:hs.v,estado:d.estado,incidencia:d.estado==="INCIDENCIA"?inc:"",
            hora:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"),deleted:false};
-  commitLect(l); toast(x.s+" guardada");
+  const r=d.fecha===today()?rondaActiva():null, prev=state.lect[d.id];
+  if(r){ l.por=r.persona||r.nombre; l.ronda=r.id; } else if(prev){ l.por=prev.por||""; l.ronda=prev.ronda||""; }
+  commitLect(l); if(r) contarSalasRonda(r); toast(x.s+" guardada");
   if(next){ const c=nextPend(d.fecha,x.c); if(c){ openLect(d.fecha,c); return; } toast("¡Ronda completa!"); }
   go({name:"temp",fecha:d.fecha});
 }
@@ -1776,8 +1805,28 @@ function bindView(){
     const f=view.fecha||today();
     $("#dPrev").onclick=()=>go({name:"temp",fecha:addDays(f,-1)});
     $("#dNext").onclick=()=>{ if(f<today()) go({name:"temp",fecha:addDays(f,1)}); };
-    const ns=$("#nextSala"); if(ns) ns.onclick=()=>{ const c=nextPend(f); if(c) openLect(f,c); };
-    app.querySelectorAll("[data-sala]").forEach(b=>b.onclick=()=>openLect(f,b.dataset.sala));
+    // hoy, antes de registrar hay que decir quién hace la ronda
+    const sinRonda=()=>{ if(f!==today()||rondaActiva()) return false; toast("Antes, escribe quién hace la ronda"); const i=$("#rNom"); if(i){ i.focus(); i.scrollIntoView({block:"center"}); } return true; };
+    const ns=$("#nextSala"); if(ns) ns.onclick=()=>{ if(sinRonda()) return; const c=nextPend(f); if(c) openLect(f,c); };
+    app.querySelectorAll("[data-sala]").forEach(b=>b.onclick=()=>{ if(sinRonda()) return; openLect(f,b.dataset.sala); });
+    const rn=$("#rNom");
+    if(rn){ const hint=()=>{ const v=rn.value.trim(), ps=state.personal||[], m=v?buscarPersona(v):[]; $("#e_rNom").textContent=""; draft=draft||{}; draft.ronda={nombre:rn.value,sel:draft.ronda&&m.some(p=>p.id===draft.ronda.sel)?draft.ronda.sel:""};
+        if(m.length===1) draft.ronda.sel=m[0].id;
+        $("#rHint").innerHTML=!v||!ps.length?"":m.length===1?`→ <b>${esc(m[0].nombre)}</b>`:m.length>1?`¿Quién eres? <div class="chips" style="margin-top:6px">${m.map(p=>`<button type="button" data-rsel="${esc(p.id)}" class="${draft.ronda.sel===p.id?"on":""}">${esc(p.nombre)}</button>`).join("")}</div>`:`<span class="muted">No está en la lista de producción</span>`;
+        $("#rHint").querySelectorAll("[data-rsel]").forEach(b=>b.onclick=()=>{ draft.ronda.sel=b.dataset.rsel; hint(); }); };
+      rn.addEventListener("input",hint); rn.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#rIni").click(); } }); hint();
+      $("#rIni").onclick=async()=>{ const v=rn.value.trim(); if(!v){ $("#e_rNom").textContent="Escribe quién hace la ronda"; rn.focus(); return; }
+        if(rondaActiva()){ toast("Ya hay una ronda en curso"); render(); return; }
+        const ps=state.personal||[], m=buscarPersona(v); let p=null;
+        if(ps.length){ p=m.length===1?m[0]:ps.find(x=>x.id===(draft.ronda&&draft.ronda.sel))||null;
+          if(!p&&m.length>1){ $("#e_rNom").textContent="Toca tu nombre en la lista"; return; }
+          if(!p&&!(await ask(`No encuentro «${v}» en la lista de producción, así que el panel no podrá apuntarlo. ¿Empezar la ronda igualmente?`,"Empezar"))) return; }
+        const n=new Date(); commitRon({id:uid(),fecha:today(),nombre:v,persona:p?p.nombre:"",idp:p?p.id:"",ini:hhmm(n),iniTs:n.getTime(),fin:"",salas:0,deleted:false});
+        draft=null; toast(`Ronda de ${p?p.nombre:v} empezada`); render(); }; }
+    const rf=$("#rFin"); if(rf) rf.onclick=async()=>{ const r=rondaActiva(); if(!r) return render(); const quedan=SALAS.length-lectDia(f).length;
+      if(quedan>0&&!(await ask(`Quedan ${quedan} salas sin registrar. ¿Finalizar la ronda igualmente?`,"Finalizar"))) return;
+      const n=new Date(), x=Object.values(state.lect).filter(l=>!l.deleted&&l.ronda===r.id).length;
+      commitRon(Object.assign({},r,{fin:hhmm(n)<r.ini?r.ini:hhmm(n),finTs:n.getTime(),salas:x})); toast(`Ronda finalizada. ${r.persona||r.nombre} queda libre en el panel`); render(); };
   }
   if(view.name==="lectForm"){
     const ins=[...app.querySelectorAll("input.in")];
@@ -2264,7 +2313,7 @@ function desdeServidor(datos){
     m.tallas.push(t); m.desde[t]=dsd?dsd.c:""; m.piezas[t]=nv(r["Nº piezas"]); });
   Object.values(mv).forEach(m=>{ const l=m.l; delete m.l; m.tallas=m.tallas.slice().sort(kCmp); l.movs.push(m); });
   const lects=objetos(datos.Temperaturas).map(r=>{ const id=sv(r["ID app"]); return id&&{id,fecha:sv(r["Fecha"]),sala:id.split("_")[1]||"",salaNombre:sv(r["Sala"]),temp:nv(r["Tª (ºC)"]),
-      hr:nv(r["HR (%)"]),horas:nv(r["Horas funcionamiento"]),estado:sv(r["Estado"]),incidencia:sv(r["Incidencia"]),hora:sv(r["Hora registro"]),orden:nv(r["Orden"])}; }).filter(Boolean);
+      hr:nv(r["HR (%)"]),horas:nv(r["Horas funcionamiento"]),estado:sv(r["Estado"]),incidencia:sv(r["Incidencia"]),hora:sv(r["Hora registro"]),orden:nv(r["Orden"]),por:sv(r["Registrado por"]),ronda:sv(r["ID ronda"])}; }).filter(Boolean);
   const incs=objetos(datos.Incidencias).filter(r=>sv(r["Origen"])!=="Ronda de temperaturas").map(r=>{ const id=sv(r["ID app"]); if(!id) return null;
     const sc=INC_SALAS.find(x=>x.n===sv(r["Sala"])); const u=sv(r["Foto"]);
     return {id,fecha:sv(r["Fecha"]),hora:sv(r["Hora"]),sala:sc?sc.c:"",salaNombre:sv(r["Sala"]),orden:nv(r["Orden"]),tipo:sv(r["Tipo"]),nota:sv(r["Descripción"]),lote:sv(r["Lote"]),loteId:/^REC_/.test(id)?id.slice(4):"",
@@ -2285,7 +2334,11 @@ function desdeServidor(datos){
   const sal = datos.Salidas ? objetos(datos.Salidas).map(r=>({fecha:sv(r["Fecha"]),lote:sv(r["Lote"]),loteId:sv(r["ID lote"]),tipo:sv(r["Tipo"]),talla:sv(r["Talla"]),piezas:nv(r["Nº piezas"])||0,motivo:sv(r["Motivo"])})).filter(x=>x.lote&&x.piezas>0) : null;
   const ibes = datos["Ibéricos"] ? objetos(datos["Ibéricos"]).map(r=>{ const id=sv(r["ID app"]); if(!id) return null;
     return {id,fecha:sv(r["Fecha"]),hora:sv(r["Hora"]),art:sv(r["Artículo"]),lote:sv(r["Lote"]),pieza:sv(r["Nº pieza"]),brida:sv(r["Nº brida"]),talla:sv(r["Talla"]),peso:nv(r["Peso (kg)"]),cliente:sv(r["Cliente"]),loteId:sv(r["ID lote"])}; }).filter(Boolean) : null;
-  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors, ibes, sal};
+  const rons = datos.Rondas ? objetos(datos.Rondas).map(r=>{ const id=sv(r["ID app"]); if(!id) return null; const fecha=sv(r["Fecha"]), ini=sv(r["Inicio"]);
+    return {id,fecha,nombre:sv(r["Nombre escrito"]),persona:sv(r["Persona"]),idp:sv(r["ID persona"]),ini,fin:sv(r["Fin"]),salas:nv(r["Salas registradas"])||0,iniTs:new Date(fecha+"T"+(ini||"00:00")).getTime()}; }).filter(Boolean) : null;
+  // lista de personas de producción (la escribe el Panel de producción desde la app de RRHH): solo nombre e ID
+  const personal = datos.Personal ? objetos(datos.Personal).map(r=>({nombre:sv(r["Nombre"]),id:sv(r["ID RRHH"])})).filter(p=>p.nombre&&p.id) : null;
+  return {lotes:Object.values(lotes), lects, incs, mants, admin, inv, cams, cors, ibes, sal, rons, personal};
 }
 async function sync(manual){
   if(!cfg||syncing){ updateSync(); return; }
@@ -2326,6 +2379,9 @@ async function sync(manual){
       else put.push({t:"Cámaras llenas",fila:{"Sala":x.salaNombre,"Fecha llena":dmy(x.fechaLlena),"Subir Tª y bajar HR desde":dmy(fAjuste(x)),"Fin adaptación":dmy(fFinAdapt(x)),"Fecha vaciada":dmy(x.fechaVacia),"Observaciones":x.obs||"","ID app":id,"Orden sala":x.ordenSala}}); }
     const sentB={};
     Object.keys(state.pendB).forEach(id=>{ if(!state.ibe[id]) delete state.pendB[id]; });
+    const sentO={}; Object.keys(state.pendO||{}).forEach(id=>{ if(!state.ron[id]) delete state.pendO[id]; });
+    for(const id of Object.keys(state.pendO||{})){ const x=state.ron[id]; sentO[id]=x.updatedAt; if(x.deleted) del.push({t:"Rondas",col:"ID app",val:id}); else put.push({t:"Rondas",fila:ronFila(x)}); }
+    window.__sentO=sentO;
     for(const id of Object.keys(state.pendB)){ const x=state.ibe[id]; sentB[id]=x.updatedAt;
       if(x.deleted) del.push({t:"Ibéricos",col:"ID app",val:id});
       else put.push({t:"Ibéricos",fila:{"Fecha":dmy(x.fecha),"Hora":x.hora,"Artículo":x.art,"Lote":x.lote,"Nº pieza":x.pieza,"Nº brida":x.brida,"Talla":x.talla,"Peso (kg)":x.peso,"Cliente":x.cliente,"ID app":id,"ID lote":x.loteId||""}}); }
@@ -2347,12 +2403,13 @@ async function sync(manual){
         if(data){ archivos.push({id,nombre:"INC_"+x.fecha+"_"+x.sala+"_"+id+".jpg",tipo:"image/jpeg",datos:String(data).split(",")[1]}); foto="archivo:"+id; } }
       put.push({t:"Incidencias",fila:incFila(x,foto)}); }
     const res = await call("POST",{action:"sync",tablas:TABLAS,put,upd,del,archivos,
-      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"Salidas"},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"},{t:"Ibéricos"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
+      leer:[{t:"Lotes"},{t:"Lotes anteriores"},{t:"Testigos"},{t:"Tallas"},{t:"Movimientos"},{t:"Temperaturas",colFecha:"Fecha",dias:60},{t:"Incidencias",colFecha:"Fecha",dias:60},{t:"Manteca",colFecha:"Fecha",dias:120},{t:"Salidas"},{t:"_Config"},{t:"Cámaras llenas"},{t:"Correas"},{t:"Ibéricos"},{t:"Rondas",colFecha:"Fecha",dias:30},{t:"Personal"}].concat(adminSesion()?[{t:"Inventario"}]:[])});
     if(!(res.v>=3) || (archivos.length && !(res.v>=4))) throw new Error("version");
     for(const a of archivos){ const u=res.archivos&&res.archivos[a.id]; if(u && state.inc[a.id]){ state.inc[a.id].fotoUrl=u; await fotosDB.del(a.id); } }
     for(const id in sentI) if(state.inc[id] && state.inc[id].updatedAt===sentI[id]) delete state.pendI[id];
     for(const id in sentM) if(state.mant[id] && state.mant[id].updatedAt===sentM[id]) delete state.pendM[id];
     for(const id in sentB) if(state.ibe[id] && state.ibe[id].updatedAt===sentB[id]) delete state.pendB[id];
+    const sO=window.__sentO||{}; for(const id in sO) if(state.ron[id] && state.ron[id].updatedAt===sO[id]) delete state.pendO[id];
     for(const id in sentR) if(state.cor[id] && state.cor[id].updatedAt===sentR[id]) delete state.pendR[id];
     for(const id in sentC) if(state.cam[id] && state.cam[id].updatedAt===sentC[id]) delete state.pendC[id];
     for(const id in sentV) if(state.inv[id] && state.inv[id].updatedAt===sentV[id]) delete state.pendV[id];
@@ -2367,6 +2424,8 @@ async function sync(manual){
     if(d.cams) mergeCam(d.cams);
     if(d.cors) mergeCor(d.cors);
     if(d.ibes) mergeIbe(d.ibes);
+    if(d.rons) mergeRon(d.rons);
+    if(d.personal) state.personal=d.personal.sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
     state.lastSync=Date.now(); net="ok"; persist();
     if(manual) toast("Sincronizado");
   }catch(e){ try{ console.warn("sync:", e&&e.message); }catch(_){} const m=e&&e.message; net = m==="clave" ? "badkey" : (m==="version" ? "oldscript" : "error"); if(manual) toast(net==="oldscript"?"Falta actualizar el script de Google":"No se pudo conectar. Se reintentará solo."); }
@@ -2399,6 +2458,9 @@ function mergeServer(list, lects, incs, mants){
     for(const id of Object.keys(state.mant)){ const x=state.mant[id]; if(!mids.has(id) && !state.pendM[id] && (x.synced||x.deleted)) delete state.mant[id]; } }
   persist(); if(!isForm() && view.name!=="ajustes") render();
 }
+function mergeRon(list){ const ids=new Set();
+  for(const s of list){ ids.add(s.id); if(state.pendO[s.id]) continue; const loc=state.ron[s.id]; state.ron[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0,finTs:loc?loc.finTs:0}); }
+  const lim=addDays(today(),-30); for(const id of Object.keys(state.ron)){ const x=state.ron[id]; if(!ids.has(id) && !state.pendO[id] && (x.synced||x.deleted||x.fecha<lim)) delete state.ron[id]; } }
 function mergeIbe(list){ const ids=new Set();
   for(const s of list){ ids.add(s.id); if(state.pendB[s.id]) continue; const loc=state.ibe[s.id]; state.ibe[s.id]=Object.assign(s,{synced:true,deleted:false,updatedAt:loc?loc.updatedAt:0,creado:loc?loc.creado:0,codigo:loc?loc.codigo:""}); }
   for(const id of Object.keys(state.ibe)){ const x=state.ibe[id]; if(!ids.has(id) && !state.pendB[id] && (x.synced||x.deleted)) delete state.ibe[id]; }
